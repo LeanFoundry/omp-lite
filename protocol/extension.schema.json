@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omp.local/protocol/extension.schema.json",
+  "title": "Native omp extension manifest",
+  "description": "Language-neutral manifest for a native Go or Rust extension executable driven over JSON lines. TypeScript extension files are refused, never executed.",
+  "$defs": {
+    "tool": {
+      "type": "object",
+      "properties": {
+        "name": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+        "label": {"type": "string"},
+        "description": {"type": "string"},
+        "schema": {"type": "object"},
+        "approval": {"enum": ["read", "write", "shell"]}
+      },
+      "required": ["name", "description", "schema", "approval"],
+      "additionalProperties": false
+    },
+    "event": {
+      "enum": [
+        "session_start", "session_shutdown", "agent_start", "agent_end",
+        "turn_start", "turn_end", "tool_call", "tool_result", "compaction"
+      ]
+    },
+    "hostService": {
+      "enum": ["config_read", "credential_resolve", "artifact_append", "notify", "session_metadata"]
+    },
+    "frame": {
+      "oneOf": [
+        {"type": "object", "properties": {"type": {"const": "initialize"}, "version": {"type": "integer"}, "requestId": {"type": "string"}}, "required": ["type", "version", "requestId"], "additionalProperties": false},
+        {"type": "object", "properties": {"type": {"const": "ready"}, "version": {"type": "integer"}, "requestId": {"type": "string"}, "result": {}, "error": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}, "required": ["code", "message"]}}, "required": ["type", "version", "requestId"], "additionalProperties": false},
+        {"type": "object", "properties": {"type": {"const": "register_tools"}, "requestId": {"type": "string"}, "tools": {"type": "array", "items": {"$ref": "#/$defs/tool"}}}, "required": ["type", "requestId", "tools"], "additionalProperties": false},
+        {"type": "object", "properties": {"type": {"const": "tool_call"}, "requestId": {"type": "string"}, "callId": {"type": "string"}, "name": {"type": "string"}, "arguments": {"type": "object"}}, "required": ["type", "requestId", "callId", "name", "arguments"], "additionalProperties": false},
+        {"type": "object", "properties": {"type": {"const": "tool_update"}, "requestId": {"type": "string"}, "callId": {"type": "string"}, "text": {"type": "string"}}, "required": ["type", "requestId", "callId", "text"], "additionalProperties": false},
+        {"type": "object", "properties": {"type": {"const": "tool_result"}, "requestId": {"type": "string"}, "callId": {"type": "string"}, "content": {"type": "string"}, "isError": {"type": "boolean"}}, "required": ["type", "requestId", "callId", "content"], "additionalProperties": false},
+        {"type": "object", "properties": {"type": {"const": "tool_cancel"}, "requestId": {"type": "string"}, "callId": {"type": "string"}}, "required": ["type", "requestId", "callId"], "additionalProperties": false},
+        {"type": "object", "properties": {"type": {"const": "event"}, "event": {"$ref": "#/$defs/event"}, "payload": {"type": "object"}}, "required": ["type", "event", "payload"], "additionalProperties": false},
+        {"type": "object", "properties": {"type": {"const": "host_request"}, "requestId": {"type": "string"}, "callId": {"type": "string"}, "service": {"$ref": "#/$defs/hostService"}, "params": {"type": "object"}}, "required": ["type", "requestId", "service"], "additionalProperties": false},
+        {"type": "object", "properties": {"type": {"const": "log"}, "level": {"enum": ["debug", "info", "warn", "error"]}, "message": {"type": "string"}}, "required": ["type", "level", "message"], "additionalProperties": false},
+        {"type": "object", "properties": {"type": {"const": "shutdown"}, "requestId": {"type": "string"}}, "required": ["type", "requestId"], "additionalProperties": false}
+      ]
+    }
+  },
+  "type": "object",
+  "properties": {
+    "name": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"},
+    "version": {"type": "string"},
+    "protocolVersion": {"type": "integer", "const": 1},
+    "command": {"type": "string", "description": "Executable path relative to the manifest directory; never a .ts file."},
+    "events": {"type": "array", "items": {"$ref": "#/$defs/event"}, "uniqueItems": true},
+    "hostServices": {"type": "array", "items": {"$ref": "#/$defs/hostService"}, "uniqueItems": true},
+    "tools": {"type": "array", "items": {"$ref": "#/$defs/tool"}}
+  },
+  "required": ["name", "version", "protocolVersion", "command"],
+  "additionalProperties": false
+}

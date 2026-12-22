@@ -1,0 +1,732 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>omp-lite native host</title>
+<style>
+:root{
+  --bg:#0d1117;--panel:#141b24;--panel2:#1b2531;--text:#dbe4ef;--muted:#93a4b8;
+  --line:#2b3948;--accent:#79b8ff;--green:#8fd19e;--amber:#e7c07b;--red:#ef9a9a;
+  --code:#090d12;--nav:290px
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.88em}
+code{background:var(--code);border:1px solid var(--line);border-radius:4px;padding:1px 4px}
+pre{background:var(--code);border:1px solid var(--line);border-radius:8px;padding:13px;overflow:auto}
+pre code{background:none;border:0;padding:0}
+#toggle{position:fixed;z-index:40;left:12px;top:12px;min-height:38px;padding:7px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--text);font:inherit;cursor:pointer}
+#nav{position:fixed;z-index:30;inset:0 auto 0 0;width:var(--nav);padding:64px 15px 30px;overflow:auto;background:var(--panel);border-right:1px solid var(--line);transform:translateX(-103%);transition:transform .16s}
+#nav h2{margin:0 8px 10px;color:var(--muted);font-size:12px;letter-spacing:.09em;text-transform:uppercase}
+#nav a{display:block;padding:4px 9px 4px 22px;border-radius:6px;color:var(--muted);font-size:13px}
+#nav a:hover,#nav a.active{background:var(--panel2);color:var(--text);text-decoration:none}
+#scrim{display:none;position:fixed;z-index:20;inset:0;background:#0008}
+html.open #nav{transform:none}
+html.open #scrim{display:block}
+main{max-width:1050px;margin:auto;padding:68px 30px 90px;transition:margin-left .16s}
+html.open main{margin-left:var(--nav)}
+h1{margin:0 0 6px;font-size:31px;line-height:1.2}
+h2{margin:44px 0 12px;font-size:23px;border-bottom:1px solid var(--line);padding-bottom:7px}
+h3{margin:26px 0 8px;font-size:17px;color:var(--green)}
+p{margin:9px 0}
+.lede{max-width:80ch;color:#c7d3e0;font-size:16px}
+.muted{color:var(--muted)}
+.small{color:var(--muted);font-size:12px}
+table{width:100%;border-collapse:collapse;font-size:13px;margin:12px 0 18px}
+th,td{padding:8px 10px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+th{background:var(--panel2);white-space:nowrap}
+tr:last-child td{border-bottom:0}
+.table-wrap{overflow:auto;border:1px solid var(--line);border-radius:8px}
+.callout{margin:16px 0;padding:12px 15px;background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px}
+.callout.warn{border-left-color:var(--amber)}
+.tag{display:inline-block;border:1px solid var(--line);border-radius:99px;padding:1px 7px;font-size:11px;white-space:nowrap;color:var(--muted)}
+.footer{margin-top:50px;color:var(--muted);font-size:12px}
+@media(max-width:1099px){html.open main{margin-left:0}main{padding:64px 18px 70px}}
+@media(min-width:1100px){#scrim{display:none!important}}
+@media(max-width:620px){table{font-size:12px}}
+</style>
+</head>
+<body>
+<button id="toggle" type="button" aria-controls="nav" aria-expanded="false">Contents</button>
+<div id="scrim" aria-hidden="true"></div>
+<nav id="nav" aria-label="Document contents">
+  <h2>omp-lite</h2>
+  <a href="#overview">Overview</a>
+  <a href="#requirements">Requirements</a>
+  <a href="#build">Build and install</a>
+  <a href="#fresh">Start fresh</a>
+  <a href="#from-omp">Coming from omp</a>
+  <a href="#start">Starting a session</a>
+  <a href="#modes">Output modes</a>
+  <a href="#rpc">RPC mode</a>
+  <a href="#rpc-ui">UI requests and --no-ui</a>
+  <a href="#acp">ACP mode</a>
+  <a href="#flags">Command-line flags</a>
+  <a href="#models-cmd">The models command</a>
+  <a href="#files">Where files live</a>
+  <a href="#config">Configuration</a>
+  <a href="#secrets">Secrets</a>
+  <a href="#credentials">Models and credentials</a>
+  <a href="#context">Skills and rules</a>
+  <a href="#extensions">Extensions</a>
+  <a href="#mcp">MCP servers</a>
+  <a href="#sessions">Sessions and storage</a>
+  <a href="#tools">Built-in tools</a>
+  <a href="#verify">Verification</a>
+  <a href="#troubles">Troubleshooting</a>
+</nav>
+<main>
+
+<h1>omp-lite native host</h1>
+<p class="lede">omp-lite is a Go agent host that runs without Bun, Node, or cgo. It reads the same profile files as the TypeScript CLI where the native subset implements them, and it refuses extensions that require a JavaScript runtime.</p>
+
+<section id="overview">
+<h2>Overview</h2>
+<p><code>bin/omp-lite</code> is the single primary binary. It starts the interactive TUI by default; <code>--line</code> selects the line interface, and <code>-p</code> runs one prompt and exits. All front ends use the same turn loop, tool registry, session store, and extension host.</p>
+<p>At startup the host reads extension manifests and connects MCP servers. An extension process starts when its first tool call or subscribed event arrives; an MCP server connects during startup. Extensions are executables that speak JSON lines on stdin and stdout. MCP servers are reached over stdio or streamable HTTP. Both register as model tools with <code>ext__</code> and <code>mcp__</code> prefixes.</p>
+<div class="callout">
+<p>Release binaries are built with <code>CGO_ENABLED=0 -trimpath</code> and stripped. The single primary binary has one size gate: 35 MiB.</p>
+</div>
+</section>
+
+<section id="requirements">
+<h2>Requirements</h2>
+<div class="table-wrap"><table>
+<tr><th>Item</th><th>What omp-lite needs</th></tr>
+<tr><td>Go</td><td>Go 1.27.0 or newer. The module declares <code>go 1.27.0</code>.</td></tr>
+<tr><td>C toolchain</td><td>None. Builds use <code>CGO_ENABLED=0</code>. SQLite comes from the vendored <code>third_party/liustack-sqlite</code> engine.</td></tr>
+<tr><td>Runtime libraries</td><td>None on Linux x64: the binary is statically linked. No cgo, N-API, JavaScriptCore, Node, or Bun runtime is loaded.</td></tr>
+<tr><td>Model access</td><td>A provider from <code>models.yml</code> or the catalog <code>lite/models.json</code> (a catalog-only provider needs no <code>models.yml</code> entry), and a credential from the environment, <code>models.yml</code>, or a stored <code>agent.db</code> row, for example one saved by <code>/login</code>. See <a href="#fresh">Start fresh</a>.</td></tr>
+<tr><td>Optional</td><td>MCP servers in <code>mcp.json</code>; native extension executables in <code>extensions/</code>; a Chrome DevTools endpoint for the browser tool; the Linux BusyBox + ripgrep bundle; a host Bun/Node for JavaScript/TypeScript scripts.</td></tr>
+</table></div>
+<p>The module has no dependency on the repository's Bun packages. <code>go version -m</code> on the built binary is part of the size report and checks that the linked module graph stays native.</p>
+</section>
+
+<section id="build">
+<h2>Build and install</h2>
+<pre><code>cd omp-lite
+./scripts/build-native.sh                # writes bin/
+./scripts/build-native.sh --out /opt/omp-lite/bin
+./scripts/build-native.sh --nogateway   # Chat Completions only, about 1.1 MB smaller
+./scripts/build-helper-linux.sh          # writes bin/helpers/linux (BusyBox + rg)</code></pre>
+<p>The build writes the primary binary and an unstripped symbol source used only by the size report:</p>
+<div class="table-wrap"><table>
+<tr><th>Artifact</th><th>Purpose</th></tr>
+<tr><td><code>bin/omp-lite</code></td><td>The primary binary: TUI by default, <code>--line</code> for the line interface, <code>-p</code> for one-shot runs. It is the size-gate binary.</td></tr>
+<tr><td><code>bin/*.symbols</code></td><td>Unstripped builds for symbol-size reporting only. Do not ship them.</td></tr>
+</table></div>
+<p><code>bin/helpers/linux</code> is the optional Linux utility bundle: a static BusyBox 1.35.0 with an allowlisted applet set plus upstream ripgrep 16.0.0 (musl static). The host executes these as child processes and never links them into the primary binary. Resolution is <code>OMP_HELPER_DIR</code>, then the bundle beside the primary binary (including <code>helpers/&lt;os&gt;</code> and <code>bin/helpers/&lt;os&gt;</code>); when absent, shell commands use host tools. BusyBox applets are appended after host tools, so a host GNU <code>grep</code> keeps priority; the bundle's own <code>rg</code> is used when the command names it. The bundle is 6,351,816 bytes, counted apart from the 35 MiB gate of the primary binary.</p>
+<p>Windows may need a shell-compatible helper because <code>cmd.exe</code> is not Bash. The Linux release does not ship <code>obash</code> or a Windows helper. The native <code>grep</code> tool never depends on the helper.</p>
+<p>Installing is copying <code>bin/omp-lite</code>. Copy <code>bin/helpers/linux</code> beside it, or set <code>OMP_HELPER_DIR</code>, only if you want the BusyBox/ripgrep bundle; the core works without it. Configuration, extension, and MCP paths are read when present and are not generated. There is no package-manager step and no runtime download.</p>
+</section>
+
+<section id="fresh">
+<h2>Start fresh</h2>
+<p>You need no omp installation. omp-lite writes no configuration for you, so a new profile has a key, a model and, if you use your own provider, a <code>models.yml</code>.</p>
+<h3>Use a provider from the catalog</h3>
+<p>Set the provider's environment variable and list what it can run. This needs the model list <code>~/.omp/agent/lite/models.json</code> from the release archive.</p>
+<pre><code>export ANTHROPIC_API_KEY=...
+omp-lite models
+omp-lite --model anthropic/&lt;model id&gt;</code></pre>
+<h3 id="own-provider">Add your own provider or local server</h3>
+<p>Put it in <code>~/.omp/agent/models.yml</code>. The block name is the first part of the model selector. <a href="#models-yml">models.yml</a> lists the other keys.</p>
+<pre><code>providers:
+  acme:
+    baseUrl: https://llm.example.com/v1
+    api: openai-completions     # or openai-responses, anthropic-messages
+    apiKey: ACME_API_KEY        # variable name, literal key or '!command'
+    models:
+      - id: chat-large
+        contextWindow: 200000
+        maxTokens: 16384
+  local:
+    baseUrl: http://127.0.0.1:8080/v1
+    api: openai-completions
+    auth: none                  # no key
+    models:
+      - id: my-model</code></pre>
+<h3>Choose the default model</h3>
+<p>Without a default, every run needs <code>--model</code>. Set it in <code>~/.omp/agent/config.yml</code>:</p>
+<pre><code>modelRoles:
+  default: acme/chat-large</code></pre>
+<h3>Check it</h3>
+<pre><code>export ACME_API_KEY=...
+omp-lite -doctor                # ends with "result: usable"
+omp-lite -p "Say hello"</code></pre>
+<p><code>/login</code> and prompt history across sessions need the databases that omp creates (<code>agent.db</code>, <code>history.db</code>). Without omp, keep keys in the environment or in <code>models.yml</code>; <code>/login</code> then only points here.</p>
+</section>
+
+<section id="from-omp">
+<h2>Coming from omp</h2>
+<p>Install omp-lite beside omp and start it in the same project. There is nothing to convert, and both can stay installed.</p>
+<div class="table-wrap"><table>
+<tr><th>Your omp profile</th><th>In omp-lite</th></tr>
+<tr><td><code>config.yml</code>, <code>models.yml</code></td><td>Read as they are. <code>-doctor</code> lists the settings it ignores.</td></tr>
+<tr><td>API keys and logins in <code>agent.db</code></td><td>Shared. An OAuth login works until its token expires; omp-lite cannot refresh it, so run omp to refresh it or use an API key.</td></tr>
+<tr><td>Prompt history, model speeds</td><td>Shared in both directions.</td></tr>
+<tr><td>Skills, rules, <code>AGENTS.md</code>, <code>mcp.json</code></td><td>Read as they are.</td></tr>
+<tr><td>TypeScript extensions</td><td>Skipped. <code>omp-lite -extensions</code> lists each one and the native replacement it found under <code>lite/extensions/</code>.</td></tr>
+<tr><td>Sessions, memories</td><td>Not read. omp-lite keeps its own under <code>~/.omp/agent/lite/</code>, which omp ignores.</td></tr>
+</table></div>
+<h3>Different settings for omp-lite</h3>
+<p>Put them in <code>~/.omp/agent/lite/config.yml</code> or <code>lite/models.yml</code>. They load after the shared files, and omp never sees them:</p>
+<pre><code>modelRoles:
+  default: acme/chat-large
+tools:
+  approvalMode: write</code></pre>
+<h3>What omp-lite changes in the shared files</h3>
+<ul>
+<li>It adds prompts to <code>history.db</code>, and model use and speed to <code>agent.db</code>.</li>
+<li><code>/login</code> saves an API key in <code>agent.db</code> and deletes the other API keys of that provider. OAuth logins stay.</li>
+<li>It never changes a database layout. When a newer omp has moved <code>agent.db</code> past this build, omp-lite opens it read-only.</li>
+</ul>
+<h3>Go back</h3>
+<p>Run <code>omp</code>. To remove omp-lite, delete its binary and <code>~/.omp/agent/lite/</code>.</p>
+</section>
+
+<section id="start">
+<h2>Starting a session</h2>
+<h3>One prompt, then exit</h3>
+<pre><code>bin/omp-lite -p "Summarize the files in this directory"
+bin/omp-lite -p "..." -y                 # approve write and shell tools without prompting
+bin/omp-lite -p "..." -model provider/model:high</code></pre>
+<h3 id="modes">Output modes</h3>
+<pre><code>bin/omp-lite --mode text -p "..."        # same as plain -p: final answer on stdout
+bin/omp-lite --mode json -p "..."        # one omp event per line on stdout
+echo "..." | bin/omp-lite --mode json    # prompt from piped stdin
+bin/omp-lite -p "..." --output-schema schema.json > result.json</code></pre>
+<p id="output-schema"><code>--output-schema</code> takes a JSON Schema, inline (a value starting with <code>{</code>) or as a file path, and ends the run with a result that matches it. The model submits the result through a <code>yield</code> tool, which stays available under <code>--no-tools</code>; text mode prints only the result as one line of JSON. A model that stops without a result is reminded 3 times, a result that misses the schema is sent back 3 times, and 6 rejected calls in a row stop the run. Exit codes: 0 a valid result, 1 the turn failed, 2 a usage error (including a schema keyword omp-lite cannot check), 4 no valid result. With <code>--output-schema-mode permissive</code>, a result that still misses the schema after the retries is printed with a warning and exits 0. Trust stdout only at exit 0.</p>
+<p>Checked keywords: <code>type</code>, <code>enum</code>, <code>const</code>, <code>properties</code>, <code>required</code>, <code>additionalProperties</code>, <code>items</code>, <code>uniqueItems</code>, the <code>min</code> and <code>max</code> limits, <code>multipleOf</code>, <code>pattern</code> (Go regexp syntax), <code>anyOf</code>, <code>oneOf</code>, <code>allOf</code>, <code>not</code>, and <code>$ref</code> to the root <code>$defs</code> or <code>definitions</code>. <code>format</code> is not checked.</p>
+<p>Text mode prints <code>Working...</code> to stderr, runs the prompt, then prints each text block of the final assistant message to stdout. A provider retry prints <code>Retrying (1/3): message</code> to stderr. JSON mode prints the session header <code>{"type":"session","version":3,"id","timestamp","cwd"}</code>, then one event per line with the names and fields omp uses: <code>agent_start</code>, <code>turn_start</code>, <code>message_start</code>, <code>message_update</code> (text and thinking deltas, <code>toolcall_end</code>), <code>message_end</code>, <code>tool_execution_start</code>, <code>tool_execution_update</code>, <code>tool_execution_end</code>, <code>turn_end</code>, <code>auto_retry_start</code>, <code>auto_retry_end</code>, <code>retry_fallback_applied</code> and a final <code>agent_end</code> with <code>isTerminal: true</code>. Piped stdin is part of the prompt, placed first; a pipe that stays silent for 1 s prints a waiting notice to stderr. A prompt of <code>/compact</code> runs the compaction locally and prints <code>Compaction complete.</code> or <code>Compaction failed: message</code> to stderr; a focus argument is dropped. Retries follow omp's order: after a failed attempt come <code>turn_end</code>, <code>auto_retry_start</code> and an <code>agent_end</code> with <code>isTerminal: false</code>, and <code>auto_retry_end</code> follows the settled success. <code>tool_execution_update</code> carries obfuscated live output. In both modes the exit code is 1 when the last assistant message ends with <code>error</code> or <code>aborted</code>. An invalid value prints <code>Error: Invalid --mode value: "x". Expected one of: text, json, rpc, rpc-ui, acp.</code> and exits 2; <code>rpc</code> and <code>rpc-ui</code> are described under <a href="#rpc">RPC mode</a>, and <code>acp</code> under <a href="#acp">ACP mode</a>. The table in <code>docs/omp-differences.md</code>, "Protocol modes: what differs from omp" lists the differences from omp.</p>
+<h3 id="rpc">RPC mode</h3>
+<pre><code>bin/omp-lite --mode rpc|rpc-ui --model provider/model [--no-ui] [--session-dir DIR | --no-session] [--tools read,grep | --no-tools] [-y]</code></pre>
+<p><code>--mode rpc</code> reads one JSON command per line from stdin and writes frames to stdout, as omp's rpc mode does. It first writes a ready frame that advertises protocols 1 and 2; <code>negotiate_protocol</code> accepts 2, which splits frames over 1 MiB into <code>rpc_chunk</code> frames. Closing stdin lets the current run finish and exits 0; a signal exits 130. Omp's Go and Python clients drive it in tests.</p>
+<p>Supported commands: <code>negotiate_protocol</code>, <code>prompt</code> (with <code>streamingBehavior</code> steer or followUp), <code>steer</code>, <code>follow_up</code>, <code>abort</code>, <code>abort_and_prompt</code>, <code>new_session</code>, <code>open_session</code>, <code>switch_session</code>, <code>get_state</code>, <code>get_available_commands</code> (only <code>compact</code>), <code>get_messages</code>, <code>get_messages_page</code>, <code>get_last_assistant_text</code>, <code>get_entries</code>, <code>set_model</code>, <code>get_available_models</code>, <code>compact</code>, <code>bash</code>, <code>abort_bash</code>, <code>get_session_stats</code>, <code>set_event_filter</code>, <code>set_subagent_subscription</code>, <code>get_subagents</code>, <code>cancel_subagent</code>, <code>set_ask_dialog</code> and <code>set_host_tools</code>. A prompt is answered with a response, then a <code>prompt_result</code> when the agent ran, and <code>session_settled</code> once the session is idle. Every other command, such as <code>goal</code>, <code>set_todos</code> or <code>predict_word</code>, gets <code>Unknown command: &lt;type&gt;</code>.</p>
+<p>Output is secret-scrubbed like the other modes, including host-tool updates and <code>bash</code> output. A write or shell tool that needs approval asks the client (see <a href="#rpc-ui">UI requests and --no-ui</a>) unless <code>-y</code> is set. Host tools registered with <code>set_host_tools</code> run in the client through <code>host_tool_call</code> frames and are approved as reads. Limits: no images (a command that carries them fails), no output spool, no delta coalescing, <code>compact</code> reports <code>tokensBefore</code> 0, <code>cancel_subagent</code> always answers <code>false</code>, and a requested <code>sessionId</code> is ignored. The table in <code>docs/omp-differences.md</code>, "Protocol modes: what differs from omp" lists every difference.</p>
+<h3 id="rpc-ui">UI requests and --no-ui</h3>
+<div class="table-wrap"><table>
+<tr><th>Launch</th><th>Approvals</th><th><code>ask</code> tool</th><th>Notifications</th></tr>
+<tr><td><code>--mode rpc</code></td><td><code>select</code> request</td><td>non-interactive result: the default or recommended answer, else an error</td><td>sent</td></tr>
+<tr><td><code>--mode rpc --no-ui</code></td><td>fail closed</td><td>non-interactive result</td><td>dropped</td></tr>
+<tr><td><code>--mode rpc-ui</code></td><td><code>select</code> request</td><td><code>form</code> request</td><td>sent</td></tr>
+<tr><td><code>--mode rpc-ui --no-ui</code></td><td>fail closed</td><td><code>form</code> request</td><td>dropped</td></tr>
+</table></div>
+<p>The server sends <code>{"type":"extension_ui_request","id","method",...}</code> and the client answers with <code>{"type":"extension_ui_response","id",...}</code>. An approval is a <code>select</code> whose title is <code>Allow tool: NAME</code> plus the arguments and whose options are <code>Approve</code>, <code>Approve NAME for this session</code> and <code>Deny</code>, with <code>approval: true</code> and the <code>toolCallId</code>; any other value, <code>cancelled</code> or a timeout denies. The <code>ask</code> tool is one <code>form</code> request carrying the HTML <code>&lt;form&gt;</code>, plus <code>timeout</code> in milliseconds when the call has one. Answer it with <code>{"data":{"q1":...}}</code>, a string for a radio group or text and an array for a checkbox group, or with <code>cancelled</code>; <code>cancelled</code> with <code>timedOut</code> takes the call's default or recommended answer. Every string in these frames is secret-scrubbed first and HTML-escaped after.</p>
+<p>A request ends on its answer, its timeout, a run abort, <code>abort</code>, <code>abort_and_prompt</code>, a session change or the end of stdin. The server then sends <code>{"method":"cancel","targetId"}</code> (except at the end of stdin), and a late answer or an answer with an unknown id is ignored. Extension <code>notify</code> arrives as <code>{"method":"notify","message","notifyType":"info"}</code>. <code>--no-ui</code> outside the rpc modes prints <code>Error: --no-ui requires --mode rpc or --mode rpc-ui</code> and exits 1.</p>
+<h3>Line interface</h3>
+<pre><code>bin/omp-lite --line</code></pre>
+<p>The line interface prints a prompt and accepts <code>/commands</code>. Type <code>/help</code> to list them: model switching, session list, resume, new session, compact, transcript path, doctor, and quit. The default approval mode is <code>yolo</code>, as in omp; write and shell tools ask on stdin only when the mode or a <code>tools.approval</code> policy requires it. <code>-y</code> still approves the session up front.</p>
+<h3>TUI</h3>
+<pre><code>bin/omp-lite</code></pre>
+<p>The TUI supports the same flags and session files; <code>--line</code> switches this binary to the line front end. Assistant text is rendered as Markdown with headings, nested lists, blockquotes, aligned GFM tables, fenced code and colored diffs. Tables wider than the terminal stack as <code>Header: value</code> lines instead of clipping. Semantic colors select truecolor, 256-color, or 16-color SGR from <code>COLORTERM</code>/<code>TERM</code>; no style paints a background. <code>--plain</code>, <code>NO_COLOR</code>, or <code>TERM=dumb</code> disables ANSI styling; <code>tui.markdown: false</code> wraps text literally. Approval uses the same <code>tools.approvalMode</code> and <code>tools.approval</code> settings as omp; the default is <code>yolo</code>. When a policy or mode requires approval, the TUI opens a modal with <em>Allow once</em>, <em>Allow for session</em>, and <em>Deny</em>. Read-only tools still run without a prompt, and the <code>ask</code> tool opens the same modal. An approval shows the arguments with their line breaks, and writes control characters out (<code>\x1b</code>) instead of removing them. A question too tall for the screen keeps its first rows and the options, says how many rows are hidden, and <kbd>PgUp</kbd>/<kbd>PgDn</kbd> scroll it. As in omp, <kbd>Enter</kbd> is ignored for 500 ms after an approval opens, so a key already in flight cannot answer it.</p>
+<p>Typing <code>/</code> opens a filtered command menu. <kbd>Up</kbd>/<kbd>Down</kbd> moves the selection, <kbd>Tab</kbd> completes it, and <kbd>Enter</kbd> completes an inexact prefix or runs an exact command. The menu includes <code>/resume</code>, <code>/sessions</code> and <code>/new</code>. A bare <code>/resume</code> opens a session picker (↑/↓, Enter, Esc); <code>/resume &lt;id&gt;</code> switches directly. Either form rebinds the live transcript, status line and event stream to the chosen native session. A reopened session goes back to the model it last used unless <code>--model</code> names one; if that model is no longer available, a notice says which one is used instead.</p>
+<p>The TUI seeds prompt history from <code>history.db</code> at startup. <kbd>Up</kbd>/<kbd>Down</kbd> walk submitted prompts; <kbd>Ctrl-R</kbd> opens a searchable history overlay and <kbd>Enter</kbd> inserts the selected prompt. The mouse wheel scrolls the transcript, not prompt history.</p>
+<p>Pressing <kbd>Enter</kbd> while a model turn runs steers it. The message appears as a dim <code>↳ queued:</code> line above the editor. The loop delivers it as a user message after the current tool round finishes, or as one more round if the model has already answered, so the turn does not end before the model sees it. <kbd>Esc</kbd> aborts the turn and returns undelivered messages to the editor. Slash commands run at once, as in omp; <code>/model &lt;key&gt;</code> applies from the next provider request. <code>/resume</code>, <code>/new</code>, <code>/clear</code> and <code>!</code> escapes are refused with a message and stay in the editor until the turn ends or <kbd>Esc</kbd> stops it.</p>
+<p><kbd>Alt</kbd>-<kbd>P</kbd>, or a bare <code>/model</code>, opens the Switch Model picker, which changes the model for this session only. Rows list every model of the providers configured in <code>models.yml</code>, plus those providers' catalog models, plus the models of providers that only <code>lite/models.json</code> defines when they have an environment key or a stored <code>agent.db</code> credential (the rule <a href="#models-cmd"><code>models</code></a> uses, so a key saved with <code>/login</code> shows its models at once), that <code>enabledModels</code> allows, as <code>provider/model</code>, with <code>●</code> on the active one, the recorded time to first token and tokens per second (blank until a request has been measured), the context window, and the input/output price per million tokens (<code>free</code> when both are zero). Typing filters by selector or display name, <kbd>Up</kbd>/<kbd>Down</kbd> move, <kbd>Left</kbd>/<kbd>Right</kbd> step the highlighted model's thinking level through <code>off</code> and its efforts (models without efforts have none), <kbd>Enter</kbd> switches and <kbd>Esc</kbd> closes. It also works while a turn runs; the new model applies from the next provider request. <code>/model &lt;key&gt;</code> still switches directly.</p>
+<p>In the TUI, a prompt beginning with <code>!</code> is a local shell escape, not a model turn. <code>!command</code> runs the command and records the command and output as a user message for later turns; <code>!!command</code> runs it and shows the output but keeps it out of model context. The line interface has no <code>!</code> escape.</p>
+<p>The default and compact status-line presets render the omp-style line: working directory, git branch, model name and a thinking glyph, context percentage, token totals and rate, cost, elapsed time, working-tree line changes, and Command Code quota, with 256-color segment styling. A configured <code>statusLine</code> overrides the preset.</p>
+<p><code>/login</code> opens a provider picker (type to filter by id or name); <code>/login &lt;provider&gt;</code> goes straight to the key prompt. The prompt shows the provider's key page and instructions, then masks what you type as <code>•</code>. <kbd>Enter</kbd> validates the key with the provider's probe from the catalog (a request to the provider, up to 15 seconds), stores it in <code>agent.db</code> and applies it from the next request. <kbd>Esc</kbd> or <kbd>Ctrl-C</kbd> cancels, also during validation. The key is never written to the transcript, the session, <code>history.db</code> or a steering message, and a provider name typed after <code>/login</code> that matches no provider is not echoed. It also works while a turn runs. Only API-key providers are offered, and the store must exist (omp creates <code>agent.db</code>; omp-lite does not), be writable and unsealed; see "A stored credential shows as missing" for the read-only case, and omp for OAuth providers.</p>
+<h3>Resume</h3>
+<pre><code>bin/omp-lite -resume &lt;session-id&gt;
+bin/omp-lite -resume &lt;session-dir&gt;</code></pre>
+<p>A unique session ID prefix also resolves; an ambiguous prefix is an error. Sessions are discovered under the profile's <code>lite/sessions</code> directory (see <a href="#files">Where files live</a>).</p>
+</section>
+
+<section id="acp">
+<h2>ACP mode</h2>
+<pre><code>bin/omp-lite --mode acp [--model provider/model] [--session-dir DIR | --no-session] [--tools read,grep | --no-tools] [-y]</code></pre>
+<p><code>--mode acp</code> speaks the Agent Client Protocol (JSON-RPC 2.0, one JSON object per line, protocol version 1) on stdin and stdout, so an editor can start omp-lite as its agent. The editor owns the working directory: each session gets the absolute <code>cwd</code> from <code>session/new</code>. Credentials come from the provider keys and <code>agent.db</code> state omp-lite already uses (<code>authenticate</code> accepts the one method <code>agent</code>). Nothing but protocol frames goes to stdout.</p>
+<h3>Editor setup</h3>
+<p>Zed, in <code>settings.json</code>:</p>
+<pre><code>{
+  "agent_servers": {
+    "omp-lite": {
+      "command": "/path/to/bin/omp-lite",
+      "args": ["--mode", "acp", "--model", "provider/model"]
+    }
+  }
+}</code></pre>
+<p>Any client that starts an ACP agent over stdio takes the same command and arguments. Quote the path on Windows.</p>
+<h3>Methods</h3>
+<div class="table-wrap"><table>
+<tr><th>Method</th><th>Behavior</th></tr>
+<tr><td><code>initialize</code></td><td>Answers protocol version 1, <code>agentInfo</code> <code>omp-lite</code>, one auth method (<code>agent</code>), and the capabilities <code>loadSession</code>, <code>embeddedContext</code> prompts and <code>session</code> list, resume and close.</td></tr>
+<tr><td><code>session/new</code>, <code>session/load</code>, <code>session/resume</code></td><td>Open a session and answer its <code>configOptions</code> (<code>mode</code>, and <code>model</code> when models exist) and <code>modes</code>. <code>load</code> first replays the history as <code>user_message_chunk</code>, <code>agent_message_chunk</code>, <code>agent_thought_chunk</code>, <code>tool_call</code> and <code>tool_call_update</code> updates. <code>load</code> and <code>resume</code> refuse a session whose directory is not the request's <code>cwd</code>. The stdio servers in <code>mcpServers</code> run for that session only and stop with it.</td></tr>
+<tr><td><code>session/list</code></td><td>Stored sessions, newest first, 50 per page with <code>nextCursor</code>; an optional absolute <code>cwd</code> filters.</td></tr>
+<tr><td><code>session/prompt</code></td><td>Runs one turn. Text, embedded text resources, resource links and audio placeholders become the prompt text. The turn streams <code>session/update</code> and ends with <code>end_turn</code>, <code>cancelled</code> or <code>max_turn_requests</code>. A prompt sent while the session is running cancels the running turn, which answers <code>cancelled</code>, and runs after it.</td></tr>
+<tr><td><code>session/cancel</code></td><td>Notification. Stops the running turn and every prompt queued behind it; each answers <code>cancelled</code>.</td></tr>
+<tr><td><code>session/set_mode</code>, <code>session/set_config_option</code></td><td>The only mode is <code>default</code>; <code>model</code> switches the session's model for later requests.</td></tr>
+<tr><td><code>session/close</code></td><td>Stops the session's turn and closes it; an unknown id answers <code>{}</code>.</td></tr>
+</table></div>
+<p>A write or shell tool that needs approval sends <code>session/request_permission</code> with the options <code>allow_once</code>, <code>allow_always</code>, <code>reject_once</code> and <code>reject_always</code>; <code>-y</code> allows without asking. <code>session/cancel</code>, a cancelled dialog, an unknown option and a disconnect all deny the call. Every outgoing frame is secret-scrubbed. Closing stdin ends running turns and exits 0; a signal exits 130.</p>
+<p>Limits: no <code>session/fork</code> (<code>-32601</code>), no images, no HTTP or SSE MCP servers, no thinking option, no <code>plan</code> updates, and subagent approvals fail closed. <code>--resume</code> is ignored; sessions come from <code>session/load</code>. The table in <code>docs/omp-differences.md</code>, "Protocol modes: what differs from omp" lists every difference.</p>
+</section>
+
+<section id="flags">
+<h2>Command-line flags</h2>
+<div class="table-wrap"><table>
+<tr><th>Flag</th><th>Effect</th></tr>
+<tr><td><code>-config PATH</code></td><td>Adds a settings layer. Repeatable; later files win. Replaces automatic global-settings and project discovery, but <code>models.yml</code> still loads first.</td></tr>
+<tr><td><code>-preset NAME|PATH</code></td><td>Applies a preset after the other layers. A bare name resolves under the profile's <code>presets/</code> directory.</td></tr>
+<tr><td><code>-model SELECTOR</code></td><td>Overrides the default model. Format is <code>provider/model[:effort]</code>.</td></tr>
+<tr><td><code>-p</code>, <code>-prompt</code></td><td>Runs one prompt and exits, in text mode unless <code>--mode json</code> is given.</td></tr>
+<tr><td><code>--mode text|json</code></td><td>Runs one prompt and exits with omp's print-mode output. The prompt is piped stdin followed by a newline and the <code>-p</code> text or the positional words, as in omp; with no prompt it prints only the json header (nothing in text mode) and exits 0. See <a href="#modes">Output modes</a>.</td></tr>
+<tr><td><code>--output-schema JSON|PATH</code>, <code>--output-schema-mode strict|permissive</code></td><td>Ends a headless run with one JSON result that matches the schema. See <a href="#output-schema">Output modes</a>.</td></tr>
+<tr><td><code>--mode rpc|rpc-ui</code></td><td>Serves omp's JSONL rpc protocol on stdio; rpc-ui also routes the <code>ask</code> form to the client. See <a href="#rpc">RPC mode</a>.</td></tr>
+<tr><td><code>--mode acp</code></td><td>Serves the Agent Client Protocol on stdio for an editor. See <a href="#acp">ACP mode</a>.</td></tr>
+<tr><td><code>--no-ui</code></td><td>With <code>--mode rpc</code> or <code>rpc-ui</code>: approvals fail closed and notifications are dropped; the rpc-ui <code>ask</code> form stays on. An error in any other mode. See <a href="#rpc-ui">UI requests and --no-ui</a>.</td></tr>
+<tr><td><code>--provider NAME</code></td><td>Provider for <code>--model</code> when the model has no <code>provider/</code> prefix; it does nothing without <code>--model</code>.</td></tr>
+<tr><td><code>--session-dir DIR</code></td><td>Stores and looks up sessions in DIR instead of the profile's session directory.</td></tr>
+<tr><td><code>--no-session</code></td><td>Keeps the transcript in a temporary directory that is removed on exit.</td></tr>
+<tr><td><code>--tools a,b</code>, <code>--no-tools</code></td><td>Allows only the named built-in tools, or none; other built-ins are denied to the model and to its subagents.</td></tr>
+<tr><td><code>--thinking</code>, <code>--append-system-prompt</code>, <code>--provider-session-id</code>, <code>--session-id</code>, <code>--no-skills</code>, <code>--no-rules</code>, <code>--no-title</code></td><td>Accepted so omp's clients can launch omp-lite; ignored, with one stderr line naming them.</td></tr>
+<tr><td><code>-line</code>, <code>--line</code></td><td>Starts the line interface instead of the TUI. Headless <code>-p</code> runs also use the line approval path.</td></tr>
+<tr><td><code>-resume ID</code></td><td>Resumes a session by ID, unique prefix, or directory.</td></tr>
+<tr><td><code>-y</code></td><td>Approves write and shell tools for the session without prompting. Equivalent to <code>tools.approvalMode: yolo</code>.</td></tr>
+<tr><td><code>-doctor</code></td><td>Prints the resolved configuration, effective image backends and search routes, status-line mode, credential availability without values, catalog age, MCP servers (a URL as scheme and host only), and a usability result.</td></tr>
+<tr><td><code>-check</code></td><td>With <code>-doctor</code>: states the same read-only report explicitly. It is the default doctor behavior.</td></tr>
+<tr><td><code>-extensions</code></td><td>Prints the extension and MCP inventory without starting the agent; an MCP URL as scheme and host only.</td></tr>
+<tr><td><code>-probe</code></td><td>With <code>-extensions</code>: starts each runnable extension, performs the handshake, reports the result, and shuts it down.</td></tr>
+<tr><td><code>-version</code></td><td>Prints the version and target platform.</td></tr>
+</table></div>
+<h3 id="models-cmd">The models command</h3>
+<pre><code>bin/omp-lite models [ls|list|find|&lt;provider&gt;] [pattern] [--json] [-config PATH] [-preset NAME]</code></pre>
+<p>Lists the models omp-lite can run, one table per provider (model, context, max-out, thinking efforts, images), for each provider that has a credential: <code>auth: none</code>, an environment variable, a literal <code>apiKey</code>, or a stored <code>agent.db</code> row, including providers that only <code>lite/models.json</code> defines. An <code>apiKey: '!command'</code> counts as a key by its presence and runs only for <code>models refresh</code>, never for a listing, as in omp. For commandcode, groq, cerebras, huggingface, nvidia, deepseek, together, qwen-portal, qianfan and venice, the list also carries the models the provider's <code>/models</code> endpoint reports: a listing fetches them when no roster under 2 hours old is cached, and a failed fetch prints <code>omp-lite: &lt;provider&gt;: model discovery failed: ...</code> on stderr without changing the exit status. The cache is omp-lite's own <code>&lt;agent-dir&gt;/lite/models-cache.db</code>; omp's <code>models.db</code> is only read (opened read-only, and only if it exists with omp's tables), never created or changed, and not at all when it is a WAL database with only one of its <code>-wal</code> and <code>-shm</code> files. omp's roster wins while it needs no refetch (omp's rows carry limits and thinking ladders omp-lite cannot compute); otherwise the newer of the two wins. Both files live under <code>$HOME/.omp/agent</code>: <code>OMP_AGENT_DIR</code> does not move them. A roster for commandcode replaces its catalog models, keeping the authored <code>typesafe/jev</code> row. Providers omp serves through custom code (<code>customProviders</code> in <code>lite/models.json</code>, such as GitHub Copilot and GitLab Duo) and providers <code>/login</code> has disabled are not listed, whatever credential they have. Flags may stand anywhere after <code>models</code>.</p>
+<ul>
+<li><code>models</code> and <code>models ls</code> list everything available. <code>models &lt;provider&gt;</code> and <code>models ls &lt;pattern&gt;</code> list one provider when the pattern equals its name, else the models whose <code>provider/id</code> or name contains the pattern.</li>
+<li><code>models find PATTERN</code> always matches by substring, ignoring case. Without a pattern it prints a message and exits 1.</li>
+<li><code>--json</code> prints one line, <code>{"models":[...]}</code>, with the fields of omp's <code>models --json</code>; <code>compat</code> is always <code>null</code>. <code>pricingStatus</code> and the <code>longContext</code> and <code>timeBased</code> price tiers come from the catalog as written, so <code>timeBased</code> is not resolved to the rate in force now.</li>
+<li><code>models refresh</code> fetches every keyed discovery provider now, whatever the cache holds, and caches the result (omp-lite uses a roster it cached only while the provider still has the base URL it was fetched from); while omp's own row for a provider is fresh it lists omp's row, as later listings do; on a terminal it first prints <code>Refreshing models from all providers…</code> on stderr. A <code>lite/models.json</code> generated before discovery has no commandcode route table, so refresh reports that provider and asks you to regenerate it. <code>--kind</code>, <code>-e</code> and <code>--no-extensions</code> do not exist. <code>enabledModels</code> does not narrow the list.</li>
+</ul>
+</section>
+
+<section id="files">
+<h2>Where files live</h2>
+<p>Three path names appear below:</p>
+<ul>
+<li><code>&lt;agent-dir&gt;</code> is shorthand for <code>$HOME/.omp/agent</code> (<code>~/.omp/agent</code> on Unix and <code>%USERPROFILE%\.omp\agent</code> on Windows), not <code>$HOME/.omp</code>. It is the profile directory for configuration, sessions, and local state.</li>
+<li><code>&lt;effective-agent-dir&gt;</code> is <code>$OMP_AGENT_DIR</code> when set, otherwise <code>&lt;agent-dir&gt;</code>. Extension, MCP, web-search fallback, the TUI log, and the matching doctor/inventory rows use it.</li>
+<li><code>&lt;cwd&gt;/.omp</code> is project settings. The loader reads only the current working directory and never walks ancestors.</li>
+</ul>
+<div class="callout warn">
+<p><code>OMP_AGENT_DIR</code> is a partial override, not a profile relocation. It is the directory searched for <code>extensions/</code>, <code>mcp.json</code>, <code>lite/web-search.json</code> and <code>lite/logs/</code>. It does <strong>not</strong> move <code>models.yml</code>, <code>config.yml</code>, presets, native sessions, the SQLite stores, or Chrome files; those always use <code>$HOME/.omp/agent</code>. Do not set it to <code>~/.omp</code> unless that is where you keep those extension/MCP/search paths.</p>
+</div>
+<div class="table-wrap"><table>
+<tr><th>Path</th><th>Purpose</th><th>Uses <code>OMP_AGENT_DIR</code>?</th></tr>
+<tr><td><code>&lt;agent-dir&gt;/models.yml</code></td><td>Provider definitions, model metadata, and optional literal or <code>!command</code> credentials. <code>models.yaml</code> is accepted when <code>models.yml</code> is absent.</td><td>no</td></tr>
+<tr><td><code>&lt;agent-dir&gt;/config.yml</code></td><td>Global settings: model roles, retry, task, bash, web search, theme, TUI, memory, script, images, status line, tools. <code>config.yaml</code> is accepted when <code>config.yml</code> is absent.</td><td>no</td></tr>
+<tr><td><code>&lt;effective-agent-dir&gt;/secrets.yml</code>, <code>&lt;cwd&gt;/.omp/secrets.yml</code></td><td>Extra values and regexes to obfuscate; see <a href="#secrets">Secrets</a>.</td><td>yes</td></tr>
+<tr><td><code>&lt;agent-dir&gt;/lite/secret-placeholder.key</code></td><td>Random key (mode 0600) that derives the placeholder names, so the same value gets the same placeholder across sessions.</td><td>no</td></tr>
+<tr><td><code>&lt;agent-dir&gt;/presets/</code></td><td>Named preset files used by <code>-preset</code>.</td><td>no</td></tr>
+<tr><td><code>&lt;agent-dir&gt;/lite/sessions/&lt;cwd-slug&gt;/&lt;session-id&gt;/</code></td><td>Session transcript and artifact directory.</td><td>no</td></tr>
+<tr><td><code>&lt;agent-dir&gt;/lite/memory.db</code></td><td>Local SQLite memory (facts + FTS5 index), mode 0600. Override with <code>memory.dbPath</code>.</td><td>no</td></tr>
+<tr><td><code>&lt;agent-dir&gt;/lite/config.yml</code></td><td>omp-lite-only settings overlay, loaded last. Use it for native overrides such as <code>memory.backend: sqlite</code> without editing the shared omp file. <code>config.yaml</code> is accepted when <code>config.yml</code> is absent.</td><td>no</td></tr>
+<tr><td><code>&lt;agent-dir&gt;/lite/models.yml</code></td><td>Optional provider/model overlay loaded after the shared <code>models.yml</code> and before settings layers.</td><td>no</td></tr>
+<tr><td><code>&lt;agent-dir&gt;/lite/extensions/&lt;name&gt;/extension.json</code></td><td>Native extension packages used as omp-lite equivalents. omp ignores this directory; a top-level <code>lite/extensions/*.json</code> file is also read.</td><td>no</td></tr>
+<tr><td><code>&lt;agent-dir&gt;/lite/models.json</code></td><td>omp-lite's model catalog: provider model lists, plus the prices and limits a <code>models.yml</code> model without <code>cost</code>, <code>contextWindow</code> or <code>maxTokens</code> inherits by id, as in omp. <code>bun scripts/gen-models-catalog.ts ../oh-my-pi bin/models.json</code> generates it from omp's bundled catalog, plus a <code>logins</code> list of the API-key providers <code>/login</code> offers with the probe each runs and an <code>envKeys</code> map of the environment variables omp reads each provider's key from (none for Anthropic, Bedrock and Vertex, whose key omp computes in code), a <code>customProviders</code> list of the providers omp serves through its own code (<code>omp-lite models</code> and the Alt+P picker skip them), and <code>scripts/install.sh</code> copies it here. Replace it to update without rebuilding; without it unpriced models cost $0. Its <code>apiRoutes</code> and <code>discoverySeeds</code> tell discovery how to map commandcode's listing. omp's <code>models.db</code> is read-only to omp-lite; discovered rosters are cached in <code>&lt;agent-dir&gt;/lite/models-cache.db</code>.</td><td>no</td></tr>
+<tr><td><code>&lt;agent-dir&gt;/agent.db</code>, <code>history.db</code></td><td>Stored credentials and agent state, and prompt history.</td><td>no</td></tr>
+<tr><td><code>~/.omp/logs/gateway.log</code></td><td>Embedded model gateway log, one JSON object per line: a <code>request completed</code> line per model request (tokens, cost, duration). Request and response bodies are never logged.</td><td>no</td></tr>
+<tr><td><code>&lt;effective-agent-dir&gt;/lite/logs/tui.log</code></td><td>TUI warning log. It keeps store and runtime warnings out of the terminal while Bubble Tea owns the screen.</td><td>yes</td></tr>
+<tr><td><code>&lt;agent-dir&gt;/lite/chrome-config.json</code>, <code>lite/chrome-session.json</code></td><td>Browser tool CDP endpoint and the shared tab session.</td><td>no</td></tr>
+<tr><td><code>&lt;effective-agent-dir&gt;/extensions/&lt;name&gt;/extension.json</code></td><td>Native extension manifest. A top-level <code>extensions/*.json</code> file is also read.</td><td>yes</td></tr>
+<tr><td><code>&lt;effective-agent-dir&gt;/mcp.json</code></td><td>MCP servers under <code>mcpServers</code>.</td><td>yes</td></tr>
+<tr><td><code>&lt;effective-agent-dir&gt;/lite/web-search.json</code></td><td>Fallback search route file when <code>web_search</code> is not configured and no route override is set.</td><td>yes</td></tr>
+<tr><td><code>&lt;cwd&gt;/.omp/settings.json</code>, <code>config.yml</code></td><td>Project settings layers.</td><td>no</td></tr>
+</table></div>
+<p>When <code>OMP_AGENT_DIR</code> is unset, <code>&lt;effective-agent-dir&gt;</code> is the same as <code>&lt;agent-dir&gt;</code>. The <code>lite/</code> overlay always stays under <code>&lt;agent-dir&gt;</code>; it is not moved by <code>OMP_AGENT_DIR</code> and is never read by the parent omp CLI.</p>
+</section>
+
+<section id="config">
+<h2>Configuration</h2>
+<h3>Load order</h3>
+<p>Configuration is layered in this order; later layers override earlier values key by key:</p>
+<ol>
+<li><code>&lt;agent-dir&gt;/models.yml</code> or <code>models.yaml</code>, when present. This supplies provider and model definitions.</li>
+<li><code>&lt;agent-dir&gt;/lite/models.yml</code> or <code>models.yaml</code>, when present. Native-only provider/model overlays.</li>
+<li>The global <code>&lt;agent-dir&gt;/config.yml</code> or <code>config.yaml</code>.</li>
+<li><code>&lt;cwd&gt;/.omp/settings.json</code>, when present.</li>
+<li><code>&lt;cwd&gt;/.omp/config.yml</code> or <code>config.yaml</code>, when present.</li>
+<li>Each existing path in <code>PI_CONFIG_FILES</code>.</li>
+<li>An explicit <code>-config</code> list replaces steps 3 to 6; steps 1, 2, 8 and 9 still apply. Use it to point at another settings file without changing the shared install.</li>
+<li><code>-preset</code>.</li>
+<li><code>&lt;agent-dir&gt;/lite/config.yml</code> or <code>config.yaml</code>, last. This is the only layer meant for omp-lite-specific values.</li>
+</ol>
+<div class="callout warn">
+<p>Top-level sections outside the native subset are recorded and ignored, not fatal. This keeps the shared omp profile usable as omp adds settings; <code>-doctor</code> lists every ignored key. A supported section with a malformed value still fails the load. A <code>null</code> value clears a key, except a <code>modelRoles</code> entry in a project layer: there an empty or <code>null</code> role keeps your own, as in omp.</p>
+</div>
+<p><b>Project layers.</b> The two <code>&lt;cwd&gt;/.omp</code> layers cannot set <code>statusLine.command</code> (or a scalar <code>statusLine</code>), which runs a shell command on every status refresh, nor <code>web_search.provider</code>, <code>web_search.baseUrl</code>, <code>images.&lt;name&gt;.baseUrl</code>, <code>images.&lt;name&gt;.credentialProvider</code>, nor <code>provider</code> and <code>baseUrl</code> of <code>rerank</code> and <code>embeddings</code>, which choose where a stored key is sent. A cloned repository therefore can neither run code nor redirect credentials this way. The project layers may also only tighten your policy (the defaults when you set none): <code>tools.approvalMode</code> only to a stricter mode (<code>always-ask</code>, then <code>write</code>, then <code>yolo</code>), a <code>tools.approval</code> entry only to a stricter value (<code>deny</code>, then <code>prompt</code>; <code>allow</code> is never taken), <code>bash.enabled</code> only off and <code>bashInterceptor.enabled</code> only on. <code>secrets.enabled</code> may not go down (<code>on</code>, then <code>auto</code>, then <code>off</code>), <code>memory.autoRecall</code> and <code>memory.autoRetain</code> only off, and <code>memory.dbPath</code> is not read from them. Set the ignored keys in the global, <code>lite</code>, <code>PI_CONFIG_FILES</code> or <code>-config</code> layers; <code>-doctor</code> lists the ignored project key.</p>
+<p><b>omp-lite-specific settings.</b> Keep native-only values in <code>&lt;agent-dir&gt;/lite/config.yml</code>, not in a new section of the shared <code>config.yml</code>. The parent omp CLI does not read the <code>lite/</code> directory, so this cannot make omp fail on an unknown key. The overlay is loaded after the shared/project/preset layers; use it for values such as <code>memory.backend: sqlite</code>, or keep the shared file unchanged and let the documented fallback run. Provider overrides go in <code>lite/models.yml</code>, and native executable extensions go in <code>lite/extensions/</code>.</p>
+
+<h3>Testing against a real omp profile</h3>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Scenario</th><th>Setup</th><th>Use when</th></tr></thead>
+<tbody>
+<tr><td>Side-by-side trial</td><td>Leave <code>$HOME/.omp</code> alone. Install <code>omp-lite</code> under a different name; run it when wanted. Optionally add only <code>&lt;agent-dir&gt;/lite/config.yml</code>.</td><td><b>Recommended.</b> Normal daily use; switch back by running <code>omp</code>. No migration, no config rewrite, and the parent CLI never reads <code>lite/</code>.</td></tr>
+<tr><td>Isolated light profile</td><td>Use a throwaway <code>HOME</code> and copy only the files the test needs. Use provider environment variables instead of copying credentials.</td><td>Measure cold start, first-run behavior, or a minimal profile without old sessions, caches, logs, or memory.</td></tr>
+<tr><td>Rename-and-restore</td><td><code>mv ~/.omp ~/.omp.bak</code>, create a minimal <code>~/.omp/agent</code>, test, then restore. Keep a shell trap and do not run the parent omp against the same store at the same time.</td><td>Last-resort reproduction of a profile-dependent bug. Riskier because a failed restore affects the real profile.</td></tr>
+</tbody>
+</table>
+</div>
+<p>For an isolated run, copy only <code>config.yml</code> and <code>models.yml</code> (or use provider environment variables), plus the project <code>.omp/</code> or <code>mcp.json</code>/<code>lite/web-search.json</code>/<code>extensions/</code> when that is what you are testing. Do not copy <code>lite/sessions/</code>, logs, caches, <code>lite/memory.db</code>, or the Chrome profile. Copy <code>agent.db</code> only when credentials are stored there rather than in the environment.</p>
+<pre><code>tmp="$(mktemp -d)"
+mkdir -p "$tmp/.omp/agent"
+cp "$HOME/.omp/agent/config.yml" "$HOME/.omp/agent/models.yml" "$tmp/.omp/agent/" 2>/dev/null || true
+env -u OMP_AGENT_DIR -u PI_CONFIG_FILES HOME="$tmp" omp-lite -doctor
+env -u OMP_AGENT_DIR -u PI_CONFIG_FILES HOME="$tmp" omp-lite --line
+# TUI smoke: env -u OMP_AGENT_DIR -u PI_CONFIG_FILES HOME="$tmp" omp-lite
+rm -rf "$tmp"</code></pre>
+<p><code>OMP_AGENT_DIR</code> is deliberately a partial override: it moves extension/MCP/search discovery only. Use <code>HOME</code> for full profile isolation. <code>-config</code> and <code>PI_CONFIG_FILES</code> replace settings layers only; sessions, native memory, <code>lite/models.json</code> and the shared <code>agent.db</code>/<code>history.db</code> stay under <code>$HOME/.omp/agent</code>. The recipe above clears <code>OMP_AGENT_DIR</code> and <code>PI_CONFIG_FILES</code>; add any provider environment variables the test needs.</p>
+
+<h3>Installer</h3>
+<pre><code>scripts/install.sh --dry-run
+scripts/install.sh --prefix "$HOME/.local/bin"
+scripts/install.sh --prefix "$HOME/.local/bin" --force
+scripts/install.sh --no-helpers</code></pre>
+<p>The installer copies the primary binary, an optional <code>helpers/&lt;goos&gt;/</code> bundle, <code>obash.exe</code> on Windows, and <code>bin/models.json</code> to <code>~/.omp/agent/lite/models.json</code>. It writes nothing else under <code>~/.omp</code>, never changes <code>PATH</code>, never installs a runtime, and never overwrites the parent <code>omp</code> binary. It requires an existing build under <code>bin/</code>; use <code>scripts/build-native.sh</code> and <code>scripts/build-helper-linux.sh</code> first. <code>--dry-run</code> prints every action, <code>--force</code> replaces an existing install, and uninstalling means removing the installed files. Linux deliberately does not install <code>obash</code> beside the primary; use the BusyBox/<code>rg</code> bundle or the host shell.</p>
+
+<h3 id="models-yml">models.yml</h3>
+<pre><code>providers:
+  acme:
+    baseUrl: https://gateway.example/v1
+    api: openai-completions
+    apiKey: ACME_API_KEY          # an environment variable name
+    models:
+      - id: deepseek-v4.1-flash
+        name: DeepSeek V4.1 Flash
+        reasoning: true
+        input: [text, image]
+        contextWindow: 262144
+        maxTokens: 65536
+        thinking:
+          mode: effort
+          efforts: [minimal, low, medium, high, xhigh]
+          defaultLevel: high</code></pre>
+<p>Supported API dialects are <code>openai-completions</code>, <code>anthropic-messages</code>, <code>openai-responses</code> and <code>azure-openai-responses</code>. A model whose <code>api</code> names another dialect still loads, but <code>-doctor</code> lists it as having no native transport. Responses models of the OAuth providers <code>github-copilot</code>, <code>xai-oauth</code> and <code>gitlab-duo</code> count as unsupported too.</p>
+<p>A <code>modelOverrides</code> key may hold <code>*</code> wildcards (<code>"codex/*"</code>). Every matching wildcard applies in file order, then the exact key. A model or override with an invalid value is skipped and the rest of the file loads; <code>-doctor</code> names it under the ignored keys, and so does the error when that model is selected.</p>
+<p>A build with <code>--nogateway</code> (Go tag <code>nogateway</code>) has no gateway: it supports <code>openai-completions</code> only, sends each request straight to the provider's <code>baseUrl</code> with the key as a bearer token, and lists other models as unsupported. <code>/login</code> still stores keys for any provider.</p>
+<p>Otherwise every model request goes through the embedded model gateway (<code>third_party/mg-nano</code>), in process: omp-lite sends Chat Completions, and the gateway translates to the model's <code>api</code> and calls the provider. The gateway does not retry; omp-lite's own retry and fallback settings apply. <code>reasoning_effort</code> becomes Anthropic adaptive thinking with <code>output_config.effort</code> on Claude 4.6 and later, and a thinking budget (1024 to 16384 tokens) on older models. Thinking signatures and Responses reasoning items are stored in the transcript and sent back on the next request.</p>
+<h3>config.yml</h3>
+<pre><code>modelRoles:
+  default: acme/deepseek-v4.1-flash
+  fast: acme/chat-turbo
+
+defaultThinkingLevel: high
+
+maxToolRounds: 200       # model→tool round trips per prompt before omp-lite pauses; 0 = no limit
+
+bashInterceptor:
+  enabled: true          # refuse cat/head/tail, ls, sed -n/-i and find -name in bash; point to read/glob/edit
+  patterns:              # extra rules, checked first; Go regexp syntax
+    - {pattern: '^make\s', tool: bash, message: Use the test script instead of make.}
+
+retry:
+  maxRetries: 3
+
+tools:
+  approvalMode: yolo
+
+web_search:
+  enabled: true
+  models: [perplexity, parallel]
+  provider: acme
+  baseUrl: https://gateway.example
+
+images:
+  acme:                  # adds the tool acme_generate_image
+    model: image-model
+    baseUrl: https://gateway.example/v1   # default: baseUrl of provider acme
+    credentialProvider: acme              # default: the block's name
+
+rerank:                  # the rerank tool
+  provider: acme
+  model: rerank-model
+
+embeddings:              # the embeddings tool
+  provider: acme
+  model: embedding-model
+
+tui:
+  theme: default
+  markdown: true
+  plain: false
+
+memory:
+  backend: sqlite
+  dbPath: ~/.omp/agent/lite/memory.db
+  autoRecall: false
+  autoRetain: false
+  recallBudget: 1200
+  embeddings: off
+
+script:
+  lua: true
+  hostRuntimes: auto       # auto | off
+  timeoutMs: 30000
+  maxOutputBytes: 1048576
+
+secrets:
+  enabled: on              # on | auto | off
+
+statusLine:
+  preset: compact
+  leftSegments: [path, git, model, context_pct, usage, token_rate, cost, time_spent, diff]
+  rightSegments: []
+  separator: powerline-thin</code></pre>
+<p>The native settings subset accepts <code>modelRoles</code>, <code>enabledModels</code>, <code>defaultThinkingLevel</code>, <code>retry</code>, <code>task</code>, <code>bash</code>, <code>web_search</code>, <code>theme</code>, <code>tui</code>, <code>memory</code>, <code>script</code>, <code>images</code>, <code>rerank</code>, <code>embeddings</code>, <code>statusLine</code>, <code>secrets</code>, <code>tools</code>, and <code>extensions</code>. <code>tools.approvalMode</code> accepts <code>always-ask</code>, <code>always-ask-cached</code>, <code>write</code>, and <code>yolo</code> (the default). <code>tools.approval</code> maps a tool name to <code>allow</code>, <code>deny</code>, or <code>prompt</code> and overrides the mode for that tool. The doctor report names anything it ignored. <code>task.maxRuntimeMs</code> caps each subagent's wall-clock time in milliseconds; 0, the default, means no limit, as in omp. <code>task.softRequestBudget</code> (default 200; at most 100 for the <code>scout</code> agent; 0 turns it off) is the request count at which a subagent is told to wrap up. At 1.5 times the budget its turn stops and it must answer with no tools; 5 requests later it is aborted. <code>task.softRequestBudgetNotice: false</code> skips the wrap-up message. <code>maxToolRounds</code> bounds only the main session; omp has no such limit.</p>
+<p>The keys below load and validate, but no native code reads them. When a profile sets one, <code>-doctor</code> lists it under ignored keys as <code>accepted, no native effect</code>.</p>
+<div class="table-wrap"><table>
+<tr><th>Key</th><th>Why it has no effect</th></tr>
+<tr><td><code>task.enableLsp</code></td><td>omp-lite has no LSP client.</td></tr>
+<tr><td><code>theme</code>, <code>theme.dark</code>, <code>theme.light</code>, <code>tui.theme</code></td><td>TUI colors come from <code>COLORTERM</code>/<code>TERM</code>.</td></tr>
+<tr><td><code>images.describeForTextModels</code></td><td>Images are not described for text-only models.</td></tr>
+<tr><td><code>memory.embeddings: remote</code></td><td>There is no embedding runtime; <code>off</code> is not reported.</td></tr>
+<tr><td><code>statusLine.showHookStatus</code>, <code>sessionAccent</code>, <code>transparent</code>, <code>contextLine</code></td><td>The native status line has no hook status, session accent, background or context line.</td></tr>
+</table></div>
+      <p id="memory">Memory is local SQLite with FTS5. <code>backend</code> accepts <code>sqlite</code> (the default), <code>local</code>, and <code>off</code>. The database defaults to <code>&lt;agent-dir&gt;/lite/memory.db</code>; <code>dbPath</code> overrides it, and <code>:memory:</code> is useful for tests. <code>autoRecall</code> and <code>autoRetain</code> are off by default. <code>autoRecall</code> injects a bounded advisory block before each turn without writing it to the transcript; <code>autoRetain</code> asks the active model for a compact durable summary at the end of an interactive session that gained user turns in this run (a session quit without one exits at once) and stores only that summary; <code>-p</code> and <code>--mode</code> runs skip it, as omp does. Recall matches facts that share query words, ignoring common English words: a fact must share at least half of the remaining words, and facts sharing more rank first. A one-word query with punctuation or digits also matches as an exact substring. The <code>retain</code>, <code>recall</code>, <code>reflect</code>, and <code>forget</code> tools are deterministic local operations. <code>local</code> is currently an alias for <code>sqlite</code>; note indexing is not implemented. A shared omp config may name <code>mnemopi</code> or <code>hindsight</code>: omp-lite prints the documented refusal, then continues with SQLite at <code>&lt;agent-dir&gt;/lite/memory.db</code> instead of failing startup. The host-only <code>memory.dbPath</code> is not reused for that fallback. There is no embedding runtime, ONNX dependency, or <code>memory://</code> handler.</p>
+<h3>script</h3>
+<p><code>script</code> runs Lua 5.1 in an embedded sandbox. The sandbox exposes <code>omp.fs</code> (root-confined read, write, list, glob, stat, replace), <code>omp.json</code>, <code>omp.log</code>, a gated <code>omp.exec</code> bridge, and an <code>omp.cdp</code> bridge. It removes <code>os</code>, <code>io</code>, <code>package</code>, <code>dofile</code>, and <code>loadfile</code>. JavaScript and TypeScript run only when a host <code>bun</code> or <code>node</code> is already available; <code>hostRuntimes: off</code> disables them. omp-lite never installs or downloads a runtime. That code is not sandboxed, so a <code>js</code> or <code>ts</code> call needs the shell approval tier, whether <code>language</code> or the <code>path</code> extension selects it, and is refused when <code>bash</code> is disabled or <code>tools.approval.bash</code> is <code>deny</code>, and asks every time when it is <code>prompt</code>; a Lua call needs the write tier. Script <code>omp.exec</code> follows the approval policy of <code>bash</code>: it asks only when <code>tools.approvalMode</code> or <code>tools.approval.bash</code> would make <code>bash</code> ask, is refused when <code>bash</code> is denied, and uses the same process limits. "Allow for session" covers every later <code>omp.exec</code> in that session, except under <code>tools.approval.bash: prompt</code>. Time spent waiting for that answer does not count against the script timeout. <code>omp.cdp</code> calls any CDP method on an already-connected browser; it asks, for every call, only when <code>tools.approval.browser</code> is <code>prompt</code>.</p>
+<h3 id="tool-setup">Tools that need a gateway</h3>
+<p><code>web_search</code>, image generation, <code>rerank</code> and <code>embeddings</code> call a provider you choose. Until you name one, the tool is there but a call only returns these steps:</p>
+<ol>
+<li>Add the provider with its address and key to <code>models.yml</code>; see <a href="#own-provider">Add your own provider</a>.</li>
+<li>Name it in <code>~/.omp/agent/config.yml</code>, as in the example above. Use <code>lite/config.yml</code> instead if omp shares the profile.</li>
+<li>Run <code>omp-lite -doctor</code>, which prints the model, address and key state of each of these tools, then restart omp-lite.</li>
+</ol>
+<h3 id="web_search">web_search</h3>
+<p>Route precedence is: the <code>web_search</code> section, then <code>OMP_SEARCH_ROUTES</code>/<code>PI_SEARCH_ROUTES</code>, then <code>&lt;effective-agent-dir&gt;/lite/web-search.json</code>, then the built-in order. <code>web_search.enabled: false</code> removes the tool. <code>models</code> is a fallback-ordered list; <code>perplexity</code> and <code>parallel</code> expand to <code>perplexity/search</code> and <code>parallel/search</code>. <code>provider</code> names the credential and, unless <code>baseUrl</code> is set, the gateway from <code>models.yml</code>. One call has 120 s in total and one request 30 s; a request that gets no answer counts as a network error, so it is retried and then the next model is tried.</p>
+<h3 id="images">images</h3>
+<p>Each block under <code>images</code> names a gateway with an OpenAI-compatible images API and adds one tool, <code>&lt;name&gt;_generate_image</code>. Without a block the tool is <code>generate_image</code> and returns the setup steps. <code>model</code> is the default model. An empty <code>baseUrl</code> or <code>credentialProvider</code> (alias <code>provider</code>) follows the provider of the same name in <code>models.yml</code>; without an address the call is refused. A name is 1 to 32 letters, digits, <code>_</code> or <code>-</code>, and an unknown key inside a block is a load error.</p>
+<h3 id="rerank">rerank</h3>
+<p>The tool sends <code>POST &lt;baseUrl&gt;/rerank</code> with <code>model</code>, <code>query</code>, <code>documents</code> and <code>top_n</code>, and expects <code>results</code> with <code>index</code> and <code>relevance_score</code>. <code>provider</code> and <code>model</code> are required; <code>baseUrl</code> defaults to the provider's. One call takes up to 100 documents of 64 KiB each.</p>
+<h3 id="embeddings">embeddings</h3>
+<p>The same three keys. The tool sends <code>POST &lt;baseUrl&gt;/embeddings</code> in the OpenAI format, for up to 256 texts of 32 KiB each. A call may name another embedding model of the same provider.</p>
+<h3>statusLine</h3>
+<p>The TUI renders the <code>statusLine</code> configuration every two seconds. The <code>default</code> and <code>compact</code> presets use the full omp-style colored line; the <code>custom</code> preset keeps the path/branch/model row shown by the profile examples, joins path and branch with a dim dot, and adds the right-side context, token, rate, cost, elapsed-time and diff cluster after a turn. The <code>Σ</code> token group is cache-read, cache-miss (input plus cache-write), and output, in that order; the time group shows session time, provider wait, and the last finished turn, marked <code>■</code>. The context percentage starts with <code>♨</code> once a request of the session used the prompt cache, and with <code>▤</code> before that. When the model's provider is <code>commandcode</code>, the usage cluster adds the account quota after the <code>Σ</code> group, as <code>⏱ pro &middot; 5h 40% (2h 15m) &middot; 7d 3% (3d 4h)</code>: the plan name, then the percent used of the 5-hour and weekly windows, each with the time to its reset, in red from 80% and yellow from 50%. It is read from the Command Code account API with the provider's key, 1.5 seconds after start, at most every 5 minutes, and again after a failed turn, a model change or a successful <code>/login</code> unless a fetch is already running. A failed fetch keeps the last values. A missing or rejected key, or an account without 5-hour or weekly limits, hides the quota. As in omp, it does not show the credit balance. The diff counts lines changed since this session started; a new session starts at zero even when the checkout already has uncommitted work. On a narrow terminal the right cluster is fitted first and lower-priority left segments are dropped, so token counts remain visible. While a turn or <code>!</code> command runs, the line starts with <code>● working</code> and an elapsed timer so a slow provider is visible. Long paths keep their root and the trailing directories that fit, as in <code>~/…/src/omp-lite</code>. A branch named like the directory shows only its <code>*</code> mark after the path, and a detached HEAD shows the commit id. Long branch names and model names are clipped in the middle with <code>...</code>; the model label comes from <code>name:</code> in <code>models.yml</code> when present, and falls back to the selector id. The other presets are <code>minimal</code>, <code>full</code>, <code>nerd</code> and <code>ascii</code>. <code>leftSegments</code> and <code>rightSegments</code> select from the native segment catalog, including <code>diff</code> for tracked line changes; segments without native facts are dropped. <code>segmentOptions</code> accepts <code>model.display</code> (<code>name</code>, <code>id</code>, <code>full</code>), <code>model.maxLength</code>, <code>model.showThinkingLevel</code>, <code>model.showProvider</code>, <code>path.abbreviate</code>, <code>path.maxLength</code>, <code>git.showBranch</code>, <code>git.showStaged</code>, <code>git.showUnstaged</code>, <code>git.showUntracked</code>, and <code>time.format</code>.</p>
+<h3 id="secrets">secrets</h3>
+<p><code>secrets.enabled</code> accepts <code>on</code> (the default), <code>auto</code> and <code>off</code>, plus <code>true</code> and <code>false</code> for <code>on</code> and <code>off</code>. omp-lite replaces a secret with a placeholder shaped <code>$$[NAME_]BASE12[:H]$$</code> in the messages and system prompt it sends to the model, and in tool results it stores. <code>BASE12</code> is an HMAC of the value under the key file, <code>NAME_</code> is a friendly name when one exists, and the optional hint <code>H</code> is <code>U</code>, <code>L</code>, <code>C</code> or <code>M</code> for the value's letter case. Tool arguments are restored to the real value before the tool runs, except for <code>task</code>, <code>ask</code> and extension tools, which receive placeholders. Secret values are never written to disk, so a resumed session cannot restore the placeholder of a value that a pattern or a paste found until it sees that value again. A tool whose arguments hold such a placeholder does not run, and the model is told to read the value again. The prompt row and the output of a <code>!command</code> you run keep the real text on screen. Output of a model tool call is shown as a placeholder, as is every stored prompt when a session is resumed. Prompts saved to <code>history.db</code> are stored with placeholders; ↑ recall in the running session keeps the real text. A value found by a pattern that holds both a letter and a digit is also replaced wherever the same text appears later, not only where the pattern matched. A plain word such as <code>postgres</code> is hidden where it matched but not remembered.</p>
+<ul>
+<li><code>on</code> scans environment variables whose names look secret, <code>secrets.yml</code> entries, omp's 12 built-in patterns, three omp-lite patterns (key assignments such as <code>api_key = value</code>, <code>SECRET_KEY=</code>, <code>*_SECRET_ACCESS_KEY=</code> and <code>*_PASS=</code>, where an unquoted value that reads as code like <code>getToken()</code> is left alone, passwords in connection URLs, and short <code>sk-</code> keys), and every prompt, steering message, <code>!command</code> and <code>ask</code> answer for pasted secrets.</li>
+<li><code>auto</code> scans only those pasted values. It has no naming prompt, saved secrets, <code>@s:</code> references or chips. omp's <code>auto</code> protects pasted and <code>@s:</code> secrets through a naming prompt.</li>
+<li><code>off</code> sends everything unchanged.</li>
+</ul>
+<p><code>secrets.yml</code> is a list read from <code>&lt;effective-agent-dir&gt;/secrets.yml</code> and <code>&lt;cwd&gt;/.omp/secrets.yml</code>. The project file only adds: none of its entries replaces a global one, and its <code>replace</code> rules run after every other rule, so they rewrite only what nothing else hid. Each entry has <code>type</code> (<code>plain</code> or <code>regex</code>), <code>content</code>, and optionally <code>mode</code> (<code>obfuscate</code> or <code>replace</code>), <code>replacement</code>, <code>flags</code> (<code>i</code>, <code>m</code>, <code>s</code>; <code>g</code> and <code>u</code> are ignored) and <code>friendlyName</code>. Regexes use Go syntax, so lookahead and backreferences are unavailable. A <code>replace</code> entry without <code>replacement</code> gets a marker derived from the value's HMAC, unlike omp's hash; a regex <code>replace</code> entry needs an explicit <code>replacement</code> and is skipped with a warning otherwise. In <code>obfuscate</code> mode, values and matches shorter than 8 characters are left alone; <code>replace</code> mode has no minimum. <code>-doctor</code> prints the mode and counts, never a value.</p>
+<p>Two shapes are not covered in <code>on</code>: the plain JSON values <code>refresh-SECRET</code> and <code>tok-expired-SECRET</code> (as in <code>{"refresh":"refresh-SECRET"}</code>) match no pattern without broad false positives. Add a regex to <code>secrets.yml</code> to cover them.</p>
+<h3>Endpoint environment variables</h3>
+<div class="table-wrap"><table>
+<tr><th>Variable</th><th>Effect</th></tr>
+<tr><td><code>OMP_AGENT_DIR</code></td><td>Partial profile override; see <a href="#files">Where files live</a>.</td></tr>
+<tr><td><code>OMP_HELPER_DIR</code></td><td>Utility directory appended to the shell child's <code>PATH</code>; the Linux bundle contains allowlisted BusyBox applets and <code>rg</code>. Without it, host tools run.</td></tr>
+<tr><td><code>OMP_HELPER</code></td><td>Reserved for a single shell-compatible helper on the future Windows port. Linux uses <code>OMP_HELPER_DIR</code>; when no helper exists, shell commands use host <code>bash</code>.</td></tr>
+<tr><td><code>OMP_NATIVE_GATEWAY</code> (<code>PI_NATIVE_GATEWAY</code> fallback)</td><td>Gateway base URL used by <code>web_search</code> when neither its section nor provider names one.</td></tr>
+<tr><td><code>OMP_CDP_ENDPOINT</code> (<code>PI_CDP_ENDPOINT</code> fallback)</td><td>Chrome DevTools endpoint. The browser tool uses it as its default; the built-in fallback is <code>http://127.0.0.1:9222</code>.</td></tr>
+<tr><td><code>OMP_SEARCH_ROUTES</code> (<code>PI_SEARCH_ROUTES</code> fallback)</td><td>Comma-separated search route overrides, used when <code>web_search</code> is not configured.</td></tr>
+<tr><td><code>PI_CONFIG_FILES</code></td><td>Extra settings layers, separated by the platform path list separator. Only existing files are read.</td></tr>
+</table></div>
+</section>
+
+<section id="credentials">
+<h2>Models and credentials</h2>
+<p>A credential is resolved in this order, and the first non-empty value wins:</p>
+<ol>
+<li>The <code>models.yml</code> <code>apiKey</code> of the provider: the environment variable it names, when that is set; <code>'!command'</code>, which runs the command with a 5 second timeout and a 64 KiB output cap; or else its literal value. As in omp, it beats a vendor variable you exported, so such a variable is never sent to the endpoint of a provider with its own <code>apiKey</code>. A literal spelled like a variable name (upper case with underscores), which is an unset variable, gives way to a stored credential.</li>
+<li>If there is no <code>apiKey</code>, or its <code>!command</code> fails: the environment variables omp reads for the provider, in omp's order (the catalog's <code>envKeys</code>; Command Code reads <code>COMMAND_CODE_API_KEY</code>, then <code>COMMANDCODE_API_KEY</code>), then the conventional variable <code>PROVIDER_API_KEY</code>, with non-alphanumeric characters replaced by underscores. Provider <code>acme</code> reads <code>ACME_API_KEY</code>. The conventional name is omp-lite's own and stays valid where omp names others, so <code>google</code> reads <code>GEMINI_API_KEY</code>, then <code>GOOGLE_API_KEY</code>.</li>
+<li>A stored credential row in <code>agent.db</code>. With several rows, as in omp: an unexpired OAuth row, then a key saved by <code>/login</code>, then any other key, each the lowest id first. <code>/login</code> writes one.</li>
+</ol>
+<p>The same order applies to a provider that only <code>lite/models.json</code> defines: it needs no <code>models.yml</code> entry, and reads the same environment variables and a stored row.</p>
+<p>Error strings and the doctor report never contain a credential value. A provider with <code>auth: none</code> needs no key. <code>-doctor</code> prints the source and availability for each provider, not the value.</p>
+</section>
+
+<section id="context">
+<h2>Skills, rules and AGENTS.md</h2>
+<p>Each session's system prompt gets a workspace-context block from these files:</p>
+<div class="table-wrap"><table>
+<tr><th>Source</th><th>Sent to the model</th></tr>
+<tr><td><code>&lt;agent-dir&gt;/AGENTS.md</code>, then <code>AGENTS.md</code> in every ancestor of the working directory down to it</td><td>Full text. Each file is capped at 64 KiB; the nearest file comes last.</td></tr>
+<tr><td><code>&lt;agent-dir&gt;/skills/*/SKILL.md</code>, <code>&lt;agent-dir&gt;/managed-skills/*/SKILL.md</code>, <code>&lt;cwd&gt;/.omp/skills/*/SKILL.md</code></td><td>One line per skill: name, description and path. The model opens a body with <code>read</code>. A skill whose description is <code>unused</code> is skipped.</td></tr>
+<tr><td><code>&lt;agent-dir&gt;/rules/*.md|.mdc</code>, <code>&lt;cwd&gt;/.omp/rules/*.md|.mdc</code></td><td>As in omp: a rule with <code>alwaysApply: true</code> is sent in full; any other rule sends name, description and path. A rule with neither is dropped. Child agents get the same rules but not <code>AGENTS.md</code>.</td></tr>
+<tr><td><code>&lt;agent-dir&gt;/prompts/*.md</code>, <code>&lt;cwd&gt;/.omp/prompts/*.md</code></td><td>File name and path only.</td></tr>
+</table></div>
+<p>The <code>read</code> tool resolves omp's <code>rule://&lt;name&gt;</code> and <code>skill://&lt;name&gt;</code> to the discovered file, so shared rules that cite each other keep working. <code>proc://</code> and other omp URLs are not supported.</p>
+<p>Frontmatter parsing reads one-line <code>key: value</code> scalars only; a folded or block description keeps its first line. The whole block is capped at 256 KiB, and at most 200 skills, rules and prompt files are read each. omp's <code>RULES.md</code>, TTSR rule conditions and rule globs are not implemented.</p>
+</section>
+
+<section id="extensions">
+<h2>Extensions</h2>
+<p>An extension is a native executable plus a manifest. The host starts it on first use, performs a handshake, registers the manifest's tools, and keeps the process for the session. There is no automatic restart: after a crash the extension stays failed and later calls return the recorded error.</p>
+<p>omp-lite can share omp's <code>extensions:</code> setting and <code>&lt;effective-agent-dir&gt;/extensions/</code> directory. Node/TypeScript entries are reported as unsupported and skipped. A native equivalent is discovered under <code>&lt;agent-dir&gt;/lite/extensions/</code> by the same base name; for example <code>weather.ts</code> maps to <code>&lt;agent-dir&gt;/lite/extensions/weather/extension.json</code>. An equivalent is an executable extension package, so a Lua implementation can be used when its command is an executable script that speaks the JSON-lines protocol. Automatic TypeScript-to-Lua translation is not performed. The shared <code>disabledExtensions</code> setting is accepted and ignored; it does not gate native equivalents.</p>
+<h3>Manifest</h3>
+<pre><code>{
+  "name": "my-extension",
+  "version": "1.0.0",
+  "protocolVersion": 1,
+  "command": "./my-extension",
+  "events": ["turn_start", "turn_end", "session_shutdown"],
+  "hostServices": ["session_metadata", "notify"],
+  "tools": [
+    {
+      "name": "lookup",
+      "label": "Lookup",
+      "description": "Look up one record",
+      "schema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]},
+      "approval": "read"
+    }
+  ]
+}</code></pre>
+<p><code>command</code> is relative to the manifest directory and must be an executable file. Unknown manifest keys, unknown events, unknown services, and invalid tool schemas are refused. A <code>.ts</code>, <code>.tsx</code>, <code>.js</code>, or similar command is refused with a migration notice; no JavaScript runtime is started.</p>
+<h3>Tools</h3>
+<p>Registered names are <code>ext__&lt;extension&gt;__&lt;tool&gt;</code>. An extension name may contain lowercase letters, digits, and hyphens; a declared tool name uses lowercase letters, digits, and underscores and starts with a letter. The approval tier comes from the manifest. Tool updates stream to the front end as <code>tool_update</code> events. A canceled call sends <code>tool_cancel</code>, and the extension must answer once.</p>
+<h3>Host services</h3>
+<div class="table-wrap"><table>
+<tr><th>Service</th><th>What it returns</th></tr>
+<tr><td><code>config_read</code></td><td>Configuration paths, resolved model roles, default thinking level, approval mode, ignored keys. No credentials.</td></tr>
+<tr><td><code>credential_resolve</code></td><td>One provider credential. The value is registered with the log redactor.</td></tr>
+<tr><td><code>artifact_append</code></td><td>Writes redacted content under the session artifact directory and returns its path.</td></tr>
+<tr><td><code>notify</code></td><td>Surfaces a redacted message to the host's stderr.</td></tr>
+<tr><td><code>session_metadata</code></td><td>Session ID, working directory, provider, and model.</td></tr>
+</table></div>
+<p>Each service must be listed in <code>hostServices</code>. An undeclared request is denied, recorded, and shown by <code>-extensions -probe</code>. Extension processes start with a scrubbed environment: <code>PATH</code>, <code>HOME</code>, temporary-directory and locale variables, <code>TERM</code>, <code>OMP_AGENT_DIR</code>, and <code>USERPROFILE</code> and <code>SystemRoot</code> when set (usually only on Windows); on Windows also <code>PATHEXT</code>/<code>COMSPEC</code> for process lookup.</p>
+<h3>Events</h3>
+<p>Subscribers receive <code>session_start</code>, <code>agent_start</code>, <code>turn_start</code>, <code>tool_call</code>, <code>tool_result</code>, <code>turn_end</code>, <code>agent_end</code>, <code>compaction</code>, and <code>session_shutdown</code> in order. Delivery is asynchronous with a 64-event queue per extension, so a slow extension drops its oldest queued event instead of blocking the turn.</p>
+<h3>Inspect and probe</h3>
+<pre><code>bin/omp-lite -extensions
+bin/omp-lite -extensions -probe</code></pre>
+<p>The first command lists manifests, load errors, tools, events, services, and MCP servers without spawning anything. <code>-probe</code> starts each runnable extension, proves the handshake, prints its tool list, and shuts it down. A handshake failure is reported with the redacted host error; the extension's captured stderr and log lines stay in its process record.</p>
+</section>
+
+<section id="mcp">
+<h2>MCP servers</h2>
+<p>MCP servers are read from <code>&lt;effective-agent-dir&gt;/mcp.json</code>. The host supports stdio and streamable HTTP, including JSON replies, SSE replies, progress notifications, session IDs, and paginated tool lists.</p>
+<pre><code>{
+  "mcpServers": {
+    "probe": {
+      "type": "stdio",
+      "command": "probe",
+      "args": ["mcp", "--timeout", "60"],
+      "env": {"PROBE_TOKEN": "${PROBE_TOKEN}"}
+    },
+    "remote": {
+      "type": "http",
+      "url": "https://mcp.example/mcp",
+      "headers": {"Authorization": "Bearer ${MCP_TOKEN}"}
+    }
+  }
+}</code></pre>
+<div class="table-wrap"><table>
+<tr><th>Behavior</th><th>Detail</th></tr>
+<tr><td>Names</td><td>Tools register as <code>mcp__&lt;server&gt;__&lt;tool&gt;</code>. A collision gets <code>_2</code>, <code>_3</code>, and so on in load order.</td></tr>
+<tr><td>Approval</td><td>Every MCP tool is a write tool, whatever the server's <code>readOnlyHint</code> says, and follows the active <code>tools.approvalMode</code> and <code>tools.approval</code> policy, the same as a built-in tool. <code>tools.approval.&lt;tool&gt;: allow</code> allows one tool without a prompt.</td></tr>
+<tr><td>Progress</td><td><code>notifications/progress</code> is routed to the matching tool call and forwarded as a tool update.</td></tr>
+<tr><td>Errors</td><td>A JSON-RPC error or a result with <code>isError</code> becomes an error tool result. The server's message is preserved.</td></tr>
+<tr><td>Timeouts</td><td>Connect is bounded at 10 seconds. Each server entry may set <code>timeout</code> in milliseconds; a tool call without one is bounded at 10 minutes.</td></tr>
+<tr><td>Restart</td><td>A stdio server whose process ended is started and initialized again by the next call to it, at most 5 times in 30 seconds. A call that was in flight fails and is not replayed.</td></tr>
+<tr><td>Shutdown</td><td>Stdio children are shut down and reaped. HTTP sessions receive a DELETE when a session ID was assigned.</td></tr>
+</table></div>
+<div class="callout warn">
+<p>OAuth is not implemented in the native host. A server that enables <code>oauth</code> or <code>auth</code> is skipped with a doctor and inventory note; <code>oauth: false</code> and <code>auth: none</code> leave the server enabled. A static token header or an environment-expanded header works. The deprecated SSE transport is skipped; use <code>type: http</code>.</p>
+</div>
+<p><code>command</code>, <code>args</code>, <code>cwd</code>, <code>url</code>, environment values and HTTP headers expand <code>${NAME}</code> and <code>${NAME:-default}</code> from the host environment. The default applies when the name is unset or empty; without one an unresolved name is left as written. Values starting with <code>!</code> are refused because the host does not run a shell to resolve configuration. With <code>"headerPolicy": "origin-locked"</code>, HTTP header values are sent as written and a redirect to another scheme, host or port does not carry them.</p>
+</section>
+
+<section id="sessions">
+<h2>Sessions and storage</h2>
+<p>A session directory holds <code>transcript.jsonl</code> and an <code>artifacts/</code> directory for full tool output that the UI truncates. Tool results name artifacts by absolute path, so the model can read them back. Each transcript record carries a stable ID. Only the turn loop and an explicit local <code>!</code> command append records.</p>
+<p>Two SQLite files shared with omp live in <code>&lt;agent-dir&gt;</code>: <code>agent.db</code> for stored credentials and agent state, and <code>history.db</code> for prompt history. After each provider request omp-lite adds its output tokens, duration and time to first token to agent.db's <code>model_perf</code> table with omp's own decay, so the picker's speeds are shared with omp; it never creates that table. The SQLite engine is the vendored cgo-free library, so no system SQLite is required.</p>
+<p>If a store cannot be opened, the host prints a warning and continues without history. A provider missing from <code>models.yml</code> still resolves when <code>lite/models.json</code> contains it, and its key resolves from those environment variables or a stored row. At startup omp-lite applies the cached discovered models of the discovery providers that have a key (see <a href="#models-cmd"><code>models</code></a>). If the requested model does not resolve and names such a provider, it fetches that provider first, for up to 15 seconds; otherwise one background fetch refreshes <code>lite/models-cache.db</code> for the next run, and a key <code>!command</code> is not run for it.</p>
+</section>
+
+<section id="tools">
+<h2>Built-in tools</h2>
+<div class="table-wrap"><table>
+<tr><th>Tool</th><th>Approval</th><th>Notes</th></tr>
+<tr><td><code>read</code>, <code>glob</code>, <code>grep</code></td><td>read</td><td>Path sandbox and output caps apply. <code>read</code> sends a PNG, JPEG, GIF or WebP of up to 3.75 MB and 8,000 pixels a side to a model with image input; other models get a note.</td></tr>
+<tr><td><code>write</code>, <code>edit</code></td><td>write</td><td>Edits are snapshot-checked against the content the model last saw.</td></tr>
+<tr><td><code>bash</code></td><td>shell</td><td>A call without <code>timeout</code> uses <code>bash.timeoutSeconds</code> (300); a call may ask for up to 3600 seconds. Output beyond <code>bash.maxOutputBytes</code> (128 KiB) spills to a session artifact. <code>bash.enabled: false</code> hides and refuses the tool. With <code>bashInterceptor.enabled</code> (default true), a command segment that reads, lists or edits files (<code>cat</code>, <code>head</code>, <code>tail</code>, <code>ls</code>, <code>sed -n</code>, <code>sed -i</code>, <code>find -name</code>) is refused with the native tool to use; <code>grep</code> and <code>rg</code> stay allowed.</td></tr>
+<tr><td><code>todo</code></td><td>read</td><td>Per-session task list.</td></tr>
+<tr><td><code>ask</code></td><td>read</td><td>Uses the front end's question surface.</td></tr>
+<tr><td><code>fetch</code></td><td>read</td><td>Fetches a URL as text.</td></tr>
+<tr><td><code>task</code></td><td>read</td><td>Runs a child session in the same process, optionally in a git worktree, and shares the session approval policy. The child's file tools refuse paths outside its working directory (the worktree when there is one); omp does not confine them.</td></tr>
+<tr><td><code>browser</code></td><td>write</td><td>Drives Chrome over CDP at the configured endpoint; start Chrome with <code>--remote-debugging-port=9222</code>. A capture taller or wider than 16,384 device pixels is scaled down to fit, since Chrome refuses larger captures in a background tab. <code>alert</code> and <code>beforeunload</code> dialogs are accepted automatically; while a <code>confirm</code> or <code>prompt</code> is open the page ops fail, naming it, until the op <code>dialog</code> accepts or dismisses it.</td></tr>
+<tr><td><code>web_search</code></td><td>read</td><td>Uses the configured search routes and gateway. See <a href="#tool-setup">setup</a>.</td></tr>
+<tr><td><code>&lt;name&gt;_generate_image</code></td><td>write</td><td>Image generation and edits, one tool per gateway under <code>images</code>. A call is never retried.</td></tr>
+<tr><td><code>rerank</code></td><td>read</td><td>Ranks documents against a query with the model under <code>rerank</code>. The full response is saved as a session artifact.</td></tr>
+<tr><td><code>embeddings</code></td><td>read</td><td>Turns texts into vectors with the model under <code>embeddings</code>. The vectors go to a session artifact; the model sees its path, the count and the dimensions.</td></tr>
+<tr><td><code>retain</code>, <code>forget</code></td><td>write</td><td>Local SQLite memory; <code>retain</code> deduplicates and scrubs credential patterns, <code>forget</code> filters by id, scope, or project.</td></tr>
+<tr><td><code>recall</code>, <code>reflect</code></td><td>read</td><td>FTS5 recall with a byte budget; <code>reflect</code> returns a bounded synthesis without writing.</td></tr>
+<tr><td><code>script</code></td><td>write (Lua), shell (js/ts)</td><td>Embedded Lua sandbox; host Bun/Node fallback only when already present. Internal <code>omp.exec</code> follows the <code>bash</code> approval policy.</td></tr>
+<tr><td><code>ext__*</code>, <code>mcp__*</code></td><td>manifest (<code>ext__*</code>), write (<code>mcp__*</code>)</td><td>See the extension and MCP sections.</td></tr>
+</table></div>
+</section>
+
+<section id="verify">
+<h2>Verification</h2>
+<div class="table-wrap"><table>
+<tr><th>Command</th><th>What it runs</th></tr>
+<tr><td><code>./scripts/test-unit.sh</code></td><td>Fast package tests: parsers, config, provider streams, tools, stores. Each package run is bounded to 9 minutes.</td></tr>
+<tr><td><code>./scripts/test-integration.sh</code></td><td>Real child processes, copied SQLite stores, and mock HTTP servers. No live provider. Bounded to 9 minutes.</td></tr>
+<tr><td><code>./scripts/test-platform.sh</code></td><td>Cross-builds linux/amd64, darwin/arm64 and windows/amd64, then runs the native Linux process tests.</td></tr>
+<tr><td><code>./scripts/test-live.sh</code></td><td>Opt-in live gateway, CDP and billed image checks. Requires <code>OMP_LIVE=1</code>; billing needs <code>OMP_LIVE_BILLING=1</code>.</td></tr>
+<tr><td><code>./scripts/m1-gate.sh</code>, <code>./scripts/m2-gate.sh</code>, <code>./scripts/m3-gate.sh</code></td><td>Core/headless, memory and scripting gates: build, size, runtime, clean-host, SQLite/FTS, TUI and script tests. Evidence is under <code>local/m1</code>, <code>local/m2</code> and <code>local/m3</code>.</td></tr>
+<tr><td><code>./scripts/m4-gate.sh</code></td><td>M4 gate: extension host and MCP tests, Go reference conformance, host inventory conformance, orphan and credential checks, and the primary size gate. Writes <code>local/m4/gate.json</code> and <code>local/m4/size.json</code>.</td></tr>
+<tr><td><code>./scripts/build-helper-linux.sh</code></td><td>Builds the separate BusyBox + ripgrep bundle, verifies pinned SHA-256 values, and copies licenses. Evidence: <code>local/v3/helper-size.json</code>.</td></tr>
+<tr><td><code>./scripts/size-report.sh</code></td><td>Records bytes, SHA-256, dependency metadata, and symbol sizes for one binary. Add <code>--gates</code> to fail above the limit.</td></tr>
+<tr><td><code>./scripts/check-runtime.sh</code>, <code>./scripts/check-clean-host.sh</code></td><td>Rejects Bun, JavaScriptCore, Node, N-API, embedded JS assets, and non-system shared libraries; runs with an empty environment and no checkout.</td></tr>
+</table></div>
+<p>The primary size gate enforces 35 MiB for the single binary; the Linux helper bundle has its own ≤ 8 MiB gate. Evidence is in <code>local/m4/size.json</code>, <code>local/m4/gate.json</code>, and <code>local/v3/helper-size.json</code>.</p>
+</section>
+
+<section id="troubles">
+<h2>Troubleshooting</h2>
+<h3>The model does not resolve</h3>
+<p>Run <code>bin/omp-lite -doctor</code> (or <code>-doctor -check</code>). It prints the resolved default role, every role, ignored keys, models without a native transport, each image backend's model, endpoint and credential provider, the effective search route order, the status-line preset or command mode, credential source and availability, catalog age, and MCP entries. A role that fails to resolve makes the report end with <code>result: unusable</code>.</p>
+<h3>A stored credential shows as missing</h3>
+<p>If <code>-doctor</code> shows <code>agent: ... read-only</code> under SQLite schema versions, a newer omp has migrated <code>agent.db</code> past this build. omp-lite then opens it read-only, and an unavailable credential line says so. <code>/login</code> refuses to write it. Supply that provider's key through its environment variable (<code>PROVIDER_API_KEY</code> or omp's name for it, both of which also work for a provider that only <code>lite/models.json</code> defines) or a <code>models.yml</code> <code>apiKey</code> instead.</p>
+<h3>Settings are read from the wrong directory</h3>
+<p>Check whether you set <code>OMP_AGENT_DIR</code>. It only moves extension/MCP/web-search discovery; configuration, sessions, native memory, and shared databases stay under <code>$HOME/.omp/agent</code>. Use <code>-config</code> or <code>PI_CONFIG_FILES</code> for alternate settings only; they do not relocate those stores.</p>
+<h3>An extension does not load</h3>
+<p>Run <code>bin/omp-lite -extensions</code>. Invalid manifests print the file name and reason. A missing executable, an unknown manifest key, a non-object tool schema, and a JavaScript command are all listed there. Startup also reports shared Node/TypeScript extension entries and whether a native equivalent exists under <code>lite/extensions/</code>. <code>-extensions -probe</code> additionally reports handshake failures.</p>
+<h3>An MCP server is skipped</h3>
+<p>The inventory prints one line per server with <code>ok</code>, <code>skip</code>, or <code>warn</code>. Servers that enable OAuth or <code>auth</code> are skipped. A stdio entry needs <code>command</code>, an HTTP entry needs <code>url</code>, and one entry cannot set both. A connect failure at session start prints a warning to stderr and the remaining servers still load.</p>
+<h3>A tool call hangs</h3>
+<p>Extension startup is bounded at 5 seconds, and MCP connect at 10 seconds. An extension tool call is bounded at 2 minutes (omp has no such bound) unless the turn context ends first; a canceled context sends <code>tool_cancel</code> and waits 2 seconds for one answer. An MCP tool call uses the server's <code>timeout</code> or 10 minutes, as in omp.</p>
+<h3>Size gate fails</h3>
+<p><code>./scripts/size-report.sh --bin ... --kind primary --gates</code> prints the measured bytes, the limit, and the top symbols from the unstripped binary. Pass <code>--symbols-bin</code> for a stripped release artifact, otherwise the report cannot attribute size.</p>
+</section>
+
+<p class="footer">omp-lite documentation</p>
+</main>
+<script>
+(function () {
+  var root = document.documentElement;
+  var toggle = document.getElementById("toggle");
+  var scrim = document.getElementById("scrim");
+  var links = Array.prototype.slice.call(document.querySelectorAll("#nav a"));
+  var sections = links.map(function (a) { return document.querySelector(a.getAttribute("href")); });
+  function sync() {
+    root.classList.toggle("open", window.innerWidth >= 1100);
+    toggle.setAttribute("aria-expanded", root.classList.contains("open") ? "true" : "false");
+  }
+  toggle.addEventListener("click", function () {
+    root.classList.toggle("open");
+    toggle.setAttribute("aria-expanded", root.classList.contains("open") ? "true" : "false");
+  });
+  scrim.addEventListener("click", function () {
+    root.classList.remove("open");
+    toggle.setAttribute("aria-expanded", "false");
+  });
+  window.addEventListener("scroll", function () {
+    var index = 0;
+    for (var i = 0; i < sections.length; i++) {
+      if (sections[i] && sections[i].getBoundingClientRect().top <= 120) index = i;
+    }
+    links.forEach(function (a, i) { a.classList.toggle("active", i === index); });
+  }, { passive: true });
+  sync();
+})();
+</script>
+</body>
+</html>

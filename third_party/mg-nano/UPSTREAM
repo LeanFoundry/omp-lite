@@ -1,0 +1,3 @@
+date 2026-12-05
+packages 24
+patches 0002-chat-anthropic-effort.patch 0003-chat-anthropic-stream.patch 0004-chat-anthropic-budget-fit.patch 0005-anthropic-messages-base.patch 0006-responses-reasoning-text.patch 0007-chat-only.patch 0008-no-guardrails.patch 0009-authz-master-key-only.patch 0010-no-valkey.patch 0011-no-otel.patch 0012-no-tzdata.patch 0013-settings-plain-snapshot.patch 0014-calllog-plain-struct.patch 0015-no-unreachable-server.patch 0016-no-spool.patch 0017-accounting-permanent.patch 0018-dead-code.patch 0019-no-sealed-values.patch 0020-dead-code-2.patch 0021-provider-retry-after.patch 0022-inprocess-api-handler.patch 0023-provider-should-retry.patch

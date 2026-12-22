@@ -1,0 +1,22 @@
+# Sanitized copy of presets/acme-single.yml. The provider stanzas live in
+# testdata/config/models.yml; keys and hosts are fixtures.
+defaultThinkingLevel: high
+enabledModels:
+  - acme/labs/chat-turbo-260628
+modelRoles:
+  default: acme/labs/chat-turbo-260628
+  task: null
+  slow: null
+  plan: null
+  vision: null
+  smol: null
+  tiny: null
+  commit: null
+  advisor: null
+advisor:
+  enabled: false
+task:
+  agentModelOverrides: null
+retry:
+  modelFallback: false
+  fallbackChains: null

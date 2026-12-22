@@ -1,0 +1,11 @@
+# Local planning artifacts and gate evidence
+/local/
+
+# Native build artifacts
+/bin/
+
+# Stray go build output
+/omp-lite
+
+# Python bytecode from the extension conformance runner
+__pycache__/

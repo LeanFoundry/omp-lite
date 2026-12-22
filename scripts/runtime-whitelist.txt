@@ -1,0 +1,7 @@
+# Runtime-scan whitelist: <whole token>|<justification>
+# Each entry is a reviewed false positive for scripts/check-runtime.sh.
+# Keep this file short; a new entry needs evidence that the token is not a
+# JavaScript runtime, engine, N-API addon, or embedded JS asset.
+napi_|Go symbol/message text from a vendor string list, not an N-API binding; verified with `go tool nm` (no napi_* symbols).
+N-API|Documentation text inside the embedded unsupported-features note.
+node_modules/|Bash builtin script text from the embedded shell engine (a Go-toolchain "layout node" helper); not a JS payload. Verified no JavaScriptCore, libnode, or napi symbols are present.

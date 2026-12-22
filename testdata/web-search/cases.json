@@ -1,0 +1,81 @@
+{
+  "capturedAt": "2026-12-05",
+  "source": "Synthesized from the request and response handling of internal/websearch. No live request, credential, or user content.",
+  "gateway": "https://gateway.example.test",
+  "config": {
+    "models": ["perplexity/search", "parallel/search"]
+  },
+  "cases": [
+    {
+      "id": "perplexity-success",
+      "model": "perplexity/search",
+      "status": 200,
+      "body": {"results": [{"title": "Native core notes", "url": "https://example.test/native", "snippet": "A native core removes the runtime.", "date": "2026-12-01"}, {"title": "", "url": "https://example.test/empty-title", "snippet": "Title falls back to the URL."}]},
+      "expect": {"resultCount": 2, "firstTitle": "Native core notes", "fallbackTitle": "https://example.test/empty-title", "hasDate": true}
+    },
+    {
+      "id": "parallel-success",
+      "model": "parallel/search",
+      "status": 200,
+      "body": {"results": [{"title": "Parallel source", "url": "https://example.test/parallel", "excerpts": ["first excerpt", "second excerpt"], "publish_date": "2026-11-20"}]},
+      "expect": {"resultCount": 1, "firstTitle": "Parallel source", "joinedText": "first excerpt\n…\nsecond excerpt", "hasDate": true}
+    },
+    {
+      "id": "empty-results",
+      "model": "perplexity/search",
+      "status": 200,
+      "body": {"results": []},
+      "expect": {"resultCount": 0, "text": "No results."}
+    },
+    {
+      "id": "missing-results-array",
+      "model": "perplexity/search",
+      "status": 200,
+      "body": {"answer": "no results key"},
+      "expect": {"error": "returned no results array"}
+    },
+    {
+      "id": "http-400",
+      "model": "perplexity/search",
+      "status": 400,
+      "body": {"error": "bad request"},
+      "expect": {"error": "HTTP 400", "retryable": false}
+    },
+    {
+      "id": "http-408",
+      "model": "perplexity/search",
+      "status": 408,
+      "body": {"error": "timeout"},
+      "expect": {"error": "HTTP 408", "retryable": true}
+    },
+    {
+      "id": "http-429",
+      "model": "perplexity/search",
+      "status": 429,
+      "body": {"error": "rate limited"},
+      "expect": {"error": "HTTP 429", "retryable": true}
+    },
+    {
+      "id": "http-500",
+      "model": "perplexity/search",
+      "status": 500,
+      "body": {"error": "upstream"},
+      "expect": {"error": "HTTP 500", "retryable": true}
+    },
+    {
+      "id": "malformed-json",
+      "model": "perplexity/search",
+      "status": 200,
+      "bodyRaw": "{not json}",
+      "expect": {"error": "invalid JSON"}
+    },
+    {
+      "id": "network-failure",
+      "model": "perplexity/search",
+      "networkFailure": true,
+      "expect": {"error": "network error", "retryable": true}
+    }
+  ],
+  "limits": {"default": 10, "min": 1, "max": 20},
+  "timeoutMs": 120000
+}

@@ -1,0 +1,70 @@
+providers:
+  acme:
+    baseUrl: https://gateway.example/v1
+    api: openai-completions
+    apiKey: fixture-key
+    models:
+      - id: fast/deepseek-v4.1-flash
+        reasoning: true
+        thinking:
+          mode: effort
+          efforts: [minimal, low, medium, high, xhigh]
+          defaultLevel: high
+        input: [text, image]
+        contextWindow: 272000
+        maxTokens: 65536
+      - id: labs/chat-turbo-260628
+        reasoning: true
+        thinking:
+          mode: effort
+          efforts: [minimal, low, medium, high, xhigh]
+          defaultLevel: high
+        input: [text, image]
+        contextWindow: 262144
+        maxTokens: 65536
+      - id: claude-haiku-5-5
+        api: anthropic-messages
+        reasoning: true
+        thinking:
+          mode: effort
+          efforts: [low, medium, high, xhigh, max]
+          defaultLevel: high
+        input: [text, image]
+        contextWindow: 272000
+        maxTokens: 65536
+      - id: claude-opus-5-5
+        api: anthropic-messages
+        reasoning: true
+        thinking:
+          mode: effort
+          efforts: [low, medium, high, xhigh, max]
+          defaultLevel: high
+        input: [text, image]
+        contextWindow: 272000
+        maxTokens: 65536
+      - id: claude-sonnet-5-5
+        api: anthropic-messages
+        reasoning: true
+        thinking:
+          mode: effort
+          efforts: [low, medium, high, xhigh, max]
+          defaultLevel: high
+        input: [text, image]
+        contextWindow: 272000
+        maxTokens: 65536
+
+  commandcode:
+    baseUrl: https://commandcode.example/v1
+    api: openai-completions
+    apiKey: fixture-key
+    models:
+      - id: deepseek/deepseek-v4.1-flash
+        api: openai-completions
+        reasoning: true
+        thinking:
+          mode: effort
+          efforts: [minimal, low, medium, high, xhigh]
+          defaultLevel: high
+        input: [text, image]
+        contextWindow: 272000
+        maxTokens: 65536

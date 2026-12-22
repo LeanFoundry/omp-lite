@@ -1,0 +1,27 @@
+{
+  "description": "Per-subject arguments for the reference extension under `cases`; there are no per-subject exemptions.",
+  "subjects": {
+    "go-reference": {
+      "binary": "fixtures/go/go-reference",
+      "manifest": "fixtures/go/extension.json",
+      "cases": {
+        "call": {
+          "arguments": {
+            "text": "conformance"
+          },
+          "expect": "conformance"
+        },
+        "after": {
+          "tool": "echo",
+          "arguments": {
+            "text": "after"
+          }
+        },
+        "cancel": {
+          "tool": "host_info",
+          "arguments": {}
+        }
+      }
+    }
+  }
+}

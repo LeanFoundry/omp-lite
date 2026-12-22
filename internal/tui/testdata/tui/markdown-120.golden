@@ -1,0 +1,17 @@
+Plan
+
+A short bold paragraph with code.
+
+• first
+  • nested
+• second
+
+│ Name  │ Value │
+├───────┼───────┤
+│ alpha │     1 │
+│ beta  │    22 │
+
+  func main() { fmt.Println("hi") }
+
+  -old    line
+  +new    line

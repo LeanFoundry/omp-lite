@@ -1,0 +1,40 @@
+# Sanitized copy of presets/acme.yml. The provider stanzas live in
+# testdata/config/models.yml; keys and hosts are fixtures.
+defaultThinkingLevel: high
+modelRoles:
+  task: acme/claude-sonnet-5-5:high
+  slow: acme/claude-opus-5-5:xhigh
+  plan: acme/claude-opus-5-5:xhigh
+  vision: acme/claude-sonnet-5-5:medium
+  smol: acme/claude-haiku-5-5:medium
+  tiny: acme/claude-haiku-5-5:low
+  commit: acme/claude-haiku-5-5:low
+  advisor: acme/fast/deepseek-v4.1-flash
+  default: acme/claude-sonnet-5-5:high
+retry:
+  modelFallback: true
+  maxRetries: 3
+  fallbackChains:
+    default:
+      - acme/claude-opus-5-5:medium
+    task:
+      - acme/claude-opus-5-5:medium
+    slow:
+      - acme/claude-sonnet-5-5:xhigh
+    plan:
+      - acme/claude-sonnet-5-5:xhigh
+    vision:
+      - commandcode/deepseek/deepseek-v4.1-flash:low
+      - acme/claude-opus-5-5:low
+    smol:
+      - commandcode/deepseek/deepseek-v4.1-flash:low
+      - acme/claude-sonnet-5-5:low
+    tiny:
+      - commandcode/deepseek/deepseek-v4.1-flash:low
+      - acme/claude-sonnet-5-5:low
+    commit:
+      - commandcode/deepseek/deepseek-v4.1-flash:low
+      - acme/claude-sonnet-5-5:low
+    advisor:
+      - commandcode/deepseek/deepseek-v4.1-flash:low
+      - acme/claude-sonnet-5-5:low

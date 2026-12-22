@@ -1,0 +1,35 @@
+# mg-nano config. ${VAR} expands from the process environment; an unset
+# variable is an error. JSON with the same keys works too.
+listen: 127.0.0.1:4000          # server only; or unix:/run/user/1000/mg.sock
+auth:
+  keys: []                      # e.g. ["${MG_NANO_KEY}"]; required on a non-loopback address
+log:
+  output: stderr                # stderr | stdout | file
+  # file: ~/.local/state/mg-nano/mg.log   # appended, mode 0600
+  format: json                  # json | text
+  level: info                   # debug | info | warn | error
+  calls: true                   # one {"log":"call",...} line per request
+models:
+  - name: gpt-5-codex           # the model clients request
+    provider: openai            # anthropic, openai, custom_openai, azure, azure_ai, deepseek, hosted_vllm, openrouter
+    model: gpt-5-codex          # upstream model id
+    api_key: ${OPENAI_API_KEY}
+    mode: responses             # chat (default) | responses
+  - name: claude-sonnet
+    provider: anthropic
+    model: claude-sonnet-5-5
+    api_key: ${ANTHROPIC_API_KEY}
+    params: {max_tokens: 8192}  # any serving deployment param
+  - name: gpt-oss
+    provider: openrouter        # base_url defaults to https://openrouter.ai/api/v1
+    model: openai/gpt-oss-120b
+    api_key: ${OPENROUTER_API_KEY}
+  - name: qwen-local
+    provider: custom_openai     # any OpenAI-compatible endpoint
+    base_url: http://127.0.0.1:8000/v1  # /chat/completions is appended
+    model: Qwen/Qwen3-32B
+    # api_key: ${LOCAL_API_KEY} # optional; sent as Bearer
+# env:                          # SERVING_* tuning
+#   SERVING_WRITE_TIMEOUT: 60s
+# router:                       # serving's router settings
+#   retries: 0

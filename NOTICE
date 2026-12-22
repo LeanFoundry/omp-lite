@@ -1,0 +1,9 @@
+omp-lite
+Copyright 2026 Fajar Nugraha
+
+omp-lite is a Go port of oh-my-pi (https://github.com/can1357/oh-my-pi).
+Parts of its behavior, prompts, protocol types and model catalog come from it:
+Copyright (c) 2025 Mario Zechner
+Copyright (c) 2025-2026 Can Bölük
+Copyright (c) 2026 Stencil Labs, Inc.
+Used under the MIT License; the text is in third_party/omp-rpc/LICENSE.

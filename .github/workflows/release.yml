@@ -1,0 +1,52 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  # The oh-my-pi commit in docs/omp-differences.md; the model catalog comes from it.
+  OMP_COMMIT: f98c4d9d64f4104997eb25dd8ff5ecc6ba18ea0c
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: oven-sh/setup-bun@v2
+      - run: go vet ./... && go test -short -timeout 9m ./...
+      - name: Build archives
+        run: |
+          set -euo pipefail
+          V=${GITHUB_REF_NAME#v}
+          O=$RUNNER_TEMP/release
+          source scripts/build-flags.sh
+          mkdir -p "$O/dist"
+          git init -q "$O/omp"
+          git -C "$O/omp" fetch -q --depth 1 https://github.com/can1357/oh-my-pi "$OMP_COMMIT"
+          git -C "$O/omp" checkout -q FETCH_HEAD
+          bun scripts/gen-models-catalog.ts "$O/omp" "$O/models.json"
+          ./scripts/third-party-notices.sh > "$O/THIRD_PARTY_NOTICES.txt"
+          for arch in amd64 arm64; do
+            n=omp-lite_${V}_linux_$arch
+            mkdir -p "$O/$n/docs"
+            CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -tags "$tags" -gcflags="$gcflags" -trimpath -ldflags="$ldflags" -o "$O/$n/omp-lite" ./cmd/omp-lite
+            cp LICENSE NOTICE README.md THIRD_PARTY.md "$O/THIRD_PARTY_NOTICES.txt" "$O/models.json" "$O/$n/"
+            cp docs/index.html docs/omp-differences.md "$O/$n/docs/"
+            tar -C "$O" --owner=0 --group=0 -czf "$O/dist/$n.tar.gz" "$n"
+          done
+          (cd "$O/dist" && sha256sum -- * > SHA256SUMS)
+          # The tag must match the version in cmd/omp-lite/main.go.
+          [ "$("$O/omp-lite_${V}_linux_amd64/omp-lite" -version)" = "omp-lite $V linux/amd64" ]
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP"/release/dist/* --verify-tag \
+            --title "omp-lite $GITHUB_REF_NAME" --generate-notes

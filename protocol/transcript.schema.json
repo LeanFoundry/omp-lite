@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omp.local/protocol/transcript.schema.json",
+  "title": "Native omp transcript record",
+  "description": "Language-neutral JSONL session transcript. One record per line under ~/.omp/agent/lite/sessions.",
+  "$defs": {
+    "usage": {
+      "type": "object",
+      "properties": {
+        "inputTokens": {"type": "integer", "minimum": 0},
+        "outputTokens": {"type": "integer", "minimum": 0},
+        "cacheReadTokens": {"type": "integer", "minimum": 0},
+        "cacheWriteTokens": {"type": "integer", "minimum": 0}
+      },
+      "required": ["inputTokens", "outputTokens"],
+      "additionalProperties": false
+    },
+    "toolCall": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "string"},
+        "name": {"type": "string"},
+        "arguments": {"type": "string"}
+      },
+      "required": ["id", "name", "arguments"],
+      "additionalProperties": false
+    },
+    "toolResult": {
+      "type": "object",
+      "properties": {
+        "toolCallId": {"type": "string"},
+        "content": {"type": "string"},
+        "isError": {"type": "boolean"}
+      },
+      "required": ["toolCallId", "content"],
+      "additionalProperties": false
+    },
+    "contentPart": {
+      "type": "object",
+      "properties": {
+        "type": {"enum": ["text", "thinking", "redacted_thinking", "image", "tool_call", "tool_result"]},
+        "text": {"type": "string"},
+        "mediaType": {"type": "string"},
+        "data": {"type": "string"},
+        "toolCall": {"$ref": "#/$defs/toolCall"},
+        "toolResult": {"$ref": "#/$defs/toolResult"},
+        "signature": {"type": "string"},
+        "reasoning": {"type": "array", "items": {"type": "object"}},
+        "provider": {"type": "string"},
+        "model": {"type": "string"}
+      },
+      "required": ["type"],
+      "additionalProperties": false
+    },
+    "message": {
+      "type": "object",
+      "properties": {
+        "role": {"enum": ["user", "assistant", "tool", "system"]},
+        "content": {"type": "array", "items": {"$ref": "#/$defs/contentPart"}},
+        "time": {"type": "string", "format": "date-time"}
+      },
+      "required": ["role", "content"],
+      "additionalProperties": false
+    },
+    "streamEvent": {
+      "type": "object",
+      "properties": {
+        "type": {"enum": ["text", "thinking", "tool_call", "usage", "done", "error"]},
+        "delta": {"type": "string"},
+        "toolCall": {"$ref": "#/$defs/toolCall"},
+        "usage": {"$ref": "#/$defs/usage"},
+        "error": {"type": "string"},
+        "retryable": {"type": "boolean"}
+      },
+      "required": ["type"],
+      "additionalProperties": false
+    },
+    "sessionHeader": {
+      "type": "object",
+      "properties": {
+        "version": {"type": "integer", "const": 1},
+        "id": {"type": "string"},
+        "createdAt": {"type": "string", "format": "date-time"},
+        "cwd": {"type": "string"},
+        "provider": {"type": "string"},
+        "model": {"type": "string"}
+      },
+      "required": ["version", "id", "createdAt", "cwd"],
+      "additionalProperties": false
+    }
+  },
+  "type": "object",
+  "properties": {
+    "type": {"enum": ["header", "message", "event"]},
+    "id": {"type": "string"},
+    "header": {"$ref": "#/$defs/sessionHeader"},
+    "message": {"$ref": "#/$defs/message"},
+    "event": {"$ref": "#/$defs/streamEvent"},
+    "time": {"type": "string", "format": "date-time"}
+  },
+  "required": ["type"],
+  "additionalProperties": false
+}

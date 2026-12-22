@@ -1,0 +1,10 @@
+{"version":1,"generatedAt":"fixture","source":"fixture","providers":{},"references":{},"aliases":{},"suffixes":[],"logins":[
+{"id":"chat","name":"Chat","prompt":"Key?","normalize":"strip-bearer","validate":{"kind":"chat-completions","label":"Chat","baseUrl":"https://chat.example/v1","model":"m","tolerateModelDenied":true,"maxTokensField":"max_completion_tokens","maxTokens":8,"optional":true,"trustForbidden":true}},
+{"id":"anthropic","name":"Anthropic-like","prompt":"Key?","validate":{"kind":"anthropic-messages","baseUrl":"https://anthropic.example","model":"m","anthropicVersion":"2023-06-01"}},
+{"id":"models","name":"Models","prompt":"Key?","validate":{"kind":"models-endpoint","url":"https://models.example/models","baseUrlEnv":"X_BASE_URL","baseUrlAppend":"/v1","baseUrlPath":"/models"}},
+{"id":"cline","name":"Cline","prompt":"Key?","validate":{"kind":"models-endpoint","url":"https://cline.example/me","headersHook":"cline-pass-client","headers":{"X-Title":"Cline"}}},
+{"id":"coreweave","name":"CoreWeave","prompt":"Key?","validate":{"kind":"models-endpoint","url":"https://cw.example/models","headersHook":"coreweave-project"}},
+{"id":"roster","name":"Roster","prompt":"Key?","validate":{"kind":"models-endpoint","label":"Roster","url":"https://roster.example/models","model":"m"}},
+{"id":"systemone","name":"System One","prompt":"Key?","validate":{"kind":"systemone","label":"System One","url":"https://s1.example/v1","model":"m","optional":true,"trustForbidden":true}},
+{"id":"keyless","name":"Keyless","prompt":"Key?","emptyFallback":"local"}
+]}

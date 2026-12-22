@@ -1,0 +1,110 @@
+{
+  "provider": "openai-completions",
+  "capturedAt": "2026-12-05",
+  "source": "Synthesized from the openai-completions streaming shape consumed by packages/ai. No live request, credential, signed URL, or user content.",
+  "wire": "SSE frames, `data: <json>` separated by blank lines; `data: [DONE]` ends the stream.",
+  "cases": [
+    {
+      "id": "text-thinking-tool-usage",
+      "status": 200,
+      "contentType": "text/event-stream",
+      "chunks": [
+        "data: {\"id\":\"chatcmpl-fixture\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"fixture/text\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"reasoning_content\":\"think\"},\"finish_reason\":null}]}\n\n",
+        "data: {\"id\":\"chatcmpl-fixture\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"fixture/text\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Hel\"},\"finish_reason\":null}]}\n\n",
+        "data: {\"id\":\"chatcmpl-fixture\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"fixture/text\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"lo\"},\"finish_reason\":null}]}\n\n",
+        "data: {\"id\":\"chatcmpl-fixture\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"fixture/text\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"read\",\"arguments\":\"{\\\"pa\"}}]},\"finish_reason\":null}]}\n\n",
+        "data: {\"id\":\"chatcmpl-fixture\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"fixture/text\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"th\\\":\\\"a\\\"}\"}}]},\"finish_reason\":\"tool_calls\"}]}\n\n",
+        "data: {\"id\":\"chatcmpl-fixture\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"fixture/text\",\"choices\":[],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":5,\"total_tokens\":15,\"prompt_tokens_details\":{\"cached_tokens\":3}}}\n\n",
+        "data: [DONE]\n\n"
+      ],
+      "expect": {
+        "events": [
+          {"type": "thinking", "delta": "think"},
+          {"type": "text", "delta": "Hel"},
+          {"type": "text", "delta": "lo"},
+          {"type": "tool", "id": "call_1", "name": "read", "arguments": "{\"path\":\"a\"}"},
+          {"type": "usage", "inputTokens": 7, "outputTokens": 5, "cacheReadTokens": 3},
+          {"type": "done"}
+        ]
+      }
+    },
+    {
+      "id": "http-400",
+      "status": 400,
+      "contentType": "application/json",
+      "chunks": ["{\"error\":{\"message\":\"bad request\",\"type\":\"invalid_request_error\"}}"],
+      "expect": {"events": [{"type": "error", "httpStatus": 400, "retryable": false}]}
+    },
+    {
+      "id": "http-408",
+      "status": 408,
+      "contentType": "application/json",
+      "chunks": ["{\"error\":{\"message\":\"timeout\"}}"],
+      "expect": {"events": [{"type": "error", "httpStatus": 408, "retryable": true}]}
+    },
+    {
+      "id": "http-429",
+      "status": 429,
+      "contentType": "application/json",
+      "chunks": ["{\"error\":{\"message\":\"rate limited\"}}"],
+      "expect": {"events": [{"type": "error", "httpStatus": 429, "retryable": true}]}
+    },
+    {
+      "id": "http-500",
+      "status": 500,
+      "contentType": "application/json",
+      "chunks": ["{\"error\":{\"message\":\"upstream failed\"}}"],
+      "expect": {"events": [{"type": "error", "httpStatus": 500, "retryable": true}]}
+    },
+    {
+      "id": "malformed-json",
+      "status": 200,
+      "contentType": "text/event-stream",
+      "chunks": [
+        "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\n",
+        "data: {not json}\n\n"
+      ],
+      "expect": {
+        "events": [
+          {"type": "text", "delta": "ok"},
+          {"type": "error", "httpStatus": 200, "retryable": false}
+        ]
+      }
+    },
+    {
+      "id": "truncated-stream",
+      "status": 200,
+      "contentType": "text/event-stream",
+      "chunks": [
+        "data: {\"choices\":[{\"delta\":{\"content\":\"partial\"}}]}\n\n"
+      ],
+      "expect": {
+        "events": [
+          {"type": "text", "delta": "partial"},
+          {"type": "error", "httpStatus": 200, "retryable": true}
+        ]
+      }
+    },
+    {
+      "id": "network-failure",
+      "networkFailure": true,
+      "expect": {"events": [{"type": "error", "retryable": true}]}
+    },
+    {
+      "id": "abort-mid-stream",
+      "status": 200,
+      "contentType": "text/event-stream",
+      "chunks": [
+        "data: {\"choices\":[{\"delta\":{\"content\":\"first\"}}]}\n\n",
+        "data: {\"choices\":[{\"delta\":{\"content\":\"second\"}}]}\n\n"
+      ],
+      "abortAfterChunks": 1,
+      "expect": {
+        "events": [
+          {"type": "text", "delta": "first"}
+        ],
+        "aborted": true
+      }
+    }
+  ]
+}
