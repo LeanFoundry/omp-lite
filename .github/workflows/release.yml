@@ -19,7 +19,10 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      # Bun 1.5.0 no longer fetches the packages gen-models-catalog.ts imports.
       - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
       - run: go vet ./... && go test -short -timeout 9m ./...
       - name: Build archives
         run: |

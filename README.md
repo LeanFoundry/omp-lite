@@ -42,7 +42,7 @@ cd omp-lite
 
 `go install` does not work, because the module uses vendored copies of its
 dependencies. A source build has no model catalog;
-`scripts/gen-models-catalog.ts` generates one from an oh-my-pi checkout with Bun.
+`scripts/gen-models-catalog.ts` generates one from an oh-my-pi checkout with Bun 1.4.2 (1.5.0 fails).
 
 ## Start fresh
 
