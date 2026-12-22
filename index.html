@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>omp-lite: a coding agent in one 20.6 MB binary</title>
+<meta name="description" content="A coding agent for the terminal in one 20.6 MB Linux binary. It works with your own keys and with an existing omp profile.">
+<link rel="icon" href="data:,">
+<script>try{document.documentElement.dataset.theme=localStorage.theme==='light'?'light':'dark'}catch{}</script>
+<style>
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:5rem}@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
+body{margin:0}h1,h2,h3,p,ul,ol,dl,dd,figure,pre{margin:0}ul,ol{padding:0;list-style:none}code,kbd{overflow-wrap:anywhere}h3 code,th code,p code{white-space:nowrap}button{font:inherit;color:inherit;cursor:pointer}img,svg{display:block;max-width:100%}
+@font-face{font-family:Tui;src:url(fonts/Tui.woff2) format("woff2")}
+.tui{font:400 14px/1.32 Tui,monospace;overflow-x:auto;white-space:pre}.tui .w{font-style:normal}
+.t-1{font-weight:700}.t-2{opacity:.68}.t-7{filter:invert(1)}
+.code{position:relative}.code pre{overflow-x:auto}.copy{position:absolute;right:.5rem;bottom:.5rem;border:0}
+.skip{position:absolute;left:-99rem}.skip:focus{left:1rem;top:1rem;z-index:99;background:#fff;color:#000;padding:.5rem 1rem}
+a,button,pre,input{outline-offset:3px}:focus-visible{outline:3px solid var(--focus)}
+.shell{display:grid;grid-template-columns:0 minmax(0,1fr)}.nav-open .shell{grid-template-columns:var(--side) minmax(0,1fr)}
+.shell>main{grid-column:2}#side{grid-column:1;grid-row:1}.shell>main{grid-row:1}#side{visibility:hidden;position:sticky;top:0;align-self:start;height:100vh;overflow:auto}.nav-open #side{visibility:visible}#side a{display:block;text-decoration:none}
+.navtoggle{display:inline-flex;align-items:center;gap:.6rem;background:none;border:0;padding:.6rem .4rem;min-height:44px}
+@media(max-width:1099px){.nav-open .shell{grid-template-columns:0 minmax(0,1fr)}#side{position:fixed;z-index:40;width:min(19rem,86vw)}}
+@font-face{font-family:"Sora";src:url(fonts/Sora.woff2) format("woff2");font-weight:100 800;font-stretch:100%;font-display:swap}
+@font-face{font-family:"Red Hat Mono";src:url(fonts/RedHatMono.woff2) format("woff2");font-weight:300 700;font-stretch:100%;font-display:swap}
+
+:root{--bg:#0b0d17;--card:#131728;--card2:#191e33;--fg:#eceefa;--mut:#a3a9c6;--line:#272d47;--acc:#8b7cff;--acc2:#4cc9f0;--ink:#b6acff;--focus:#4cc9f0;--side:15.5rem;color-scheme:dark}
+:root[data-theme=light]{--bg:#f6f6fb;--card:#fff;--card2:#eeeefa;--fg:#14162a;--mut:#565b7a;--line:#dcdef0;--acc:#6e56f0;--acc2:#0f93bd;--ink:#5640d6;color-scheme:light}
+body{background:var(--bg);color:var(--fg);font:400 1rem/1.65 Sora,sans-serif}code{font:500 .92em "Red Hat Mono",monospace}:not(pre)>code{background:var(--card2);padding:.12em .38em;border-radius:5px}a{color:var(--ink);text-underline-offset:.2em}
+.top{position:sticky;top:0;z-index:30;height:4rem;background:var(--bg);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:1.2rem;padding:0 1.5rem}.top b{display:flex;align-items:center;gap:.6rem;font-size:1.1rem;font-weight:650}.top nav{display:flex;gap:1.4rem;margin-left:auto;align-items:center}.top nav a{color:var(--mut);text-decoration:none}.top nav a:hover{color:var(--fg)}.top nav button{background:var(--card2);border:1px solid var(--line);border-radius:9px;padding:.45rem .9rem}
+#side{top:4rem;height:calc(100vh - 4rem);padding:1.8rem 1rem;border-right:1px solid var(--line);background:var(--bg)}#side a{color:var(--mut);padding:.45rem .8rem;border-radius:9px;font-size:.95rem}#side a.on{background:var(--card2);color:var(--fg)}#side a:hover{color:var(--fg)}
+main{padding:0 3.5rem 5rem;max-width:94rem;margin:0 auto;width:100%;min-width:0}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4rem;align-items:center;min-height:calc(84vh - 4rem);padding:3rem 0 4rem}
+h1{font-weight:680;font-size:clamp(2.5rem,4.1vw,5rem);line-height:1.06;letter-spacing:-.04em;text-wrap:balance;max-width:14ch}.hero p{color:var(--mut);font-size:1.15rem;margin:1.4rem 0 2rem;max-width:38ch}
+.btn{display:inline-block;background:linear-gradient(100deg,#6e56f0,#3f7fe8);color:#fff;font-weight:600;text-decoration:none;border-radius:12px;padding:.85rem 1.4rem;margin-right:1.2rem}
+#see{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3rem;align-items:center;padding-top:2rem}#see .win{min-width:0}
+.scale{--s:min(52vh,27vw);--p:calc(var(--s)*.25265);position:relative;width:calc(var(--s) + var(--p)*.62);height:var(--s)}
+.big{position:absolute;right:0;top:0;width:var(--s);height:var(--s);background:linear-gradient(200deg,#5b46d8,#7b63f5);color:#fff;padding:calc(var(--s)*.065);text-align:right;clip-path:polygon(0 0,100% 0,100% 100%,0 100%,0 calc(100% - var(--s)*.13),calc(var(--p) + var(--s)*.1) calc(100% - var(--s)*.13),calc(var(--p) + var(--s)*.1) calc(100% - var(--s)*.13 - var(--p)),calc(var(--s)*.1) calc(100% - var(--s)*.13 - var(--p)),calc(var(--s)*.1) calc(100% - var(--s)*.13),0 calc(100% - var(--s)*.13))}
+.big b{display:block;font-size:calc(var(--s)*.125);line-height:1.05;font-weight:700;letter-spacing:-.04em}.big span{font-size:1.1rem;font-weight:500}
+.piece{position:absolute;left:0;bottom:calc(var(--s)*.13);width:var(--p);height:var(--p);background:#4cc9f0;border:0;padding:calc(var(--p)*.1);text-align:left;color:#07142b;transform:translate(0,calc(var(--p)*-.38)) rotate(-7deg);transition:transform .55s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column;justify-content:flex-start}
+.piece b{font-size:calc(var(--p)*.19);line-height:1.15;font-weight:720;letter-spacing:-.04em;white-space:nowrap}.piece span{font-weight:560;font-size:calc(var(--p)*.13)}
+.piece[aria-pressed=true]{transform:translate(calc(var(--p)*.62 + var(--s)*.1),0)}
+.hero .hint{position:absolute;right:0;top:calc(100% + .8rem);margin:0;max-width:none;font-size:.9rem;white-space:nowrap}
+.win{background:var(--card);border-radius:18px;padding:1.4rem 1.5rem;border:1px solid var(--line);position:relative}.win .tui{font-size:clamp(9px,.83vw,16px)}
+.t-r{color:#ff8f9c}.t-g{color:#7fdca4}.t-c{color:#6fd3f2}.t-y{color:#f3cd74}.t-b{color:#92b0ff}.t-m{color:#cda9ff}.t-del{background:#4d1a2c}.t-add{background:#143f31}.t-del2{background:#8f304c}.t-add2{background:#1d7a55}
+[data-theme=light] .win{background:#14172a;color:#eceefa}
+.cap{color:var(--mut);font-size:.9rem;margin-top:.9rem}
+section{padding-top:5.5rem}h2{font-size:2rem;font-weight:650;letter-spacing:-.03em;line-height:1.2;margin-bottom:1.6rem}h3{font-size:1.1rem;font-weight:620;margin-bottom:.35rem}
+.mrow{display:grid;grid-template-columns:18rem minmax(0,1fr);gap:1.5rem;padding:1.1rem 0;align-items:center}.mrow+.mrow{border-top:1px solid var(--line)}.bar{display:flex;align-items:center;gap:.9rem;font:600 1rem "Red Hat Mono",monospace;margin:.25rem 0;white-space:nowrap}.bar i{height:18px;border-radius:0 6px 6px 0;width:var(--w);background:#4a5178;flex:none}.bar.u i{background:linear-gradient(90deg,#8b7cff,#4cc9f0)}
+.code{background:var(--card);border:1px solid var(--line);border-radius:14px}.code pre{padding:1.1rem 1.3rem 1.3rem;font:400 .95rem/1.65 "Red Hat Mono",monospace}.code code{font:inherit}.code figcaption{padding:.65rem 1.3rem;border-bottom:1px solid var(--line);font:500 .9rem "Red Hat Mono",monospace;color:var(--ink)}.code .c{color:var(--mut)}.copy{background:var(--card2);border-radius:9px;padding:.35rem .8rem;font-size:.88rem}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2.2rem 2.5rem;align-items:start}.g2 p{color:var(--mut);margin-bottom:.9rem}
+.path{display:flex;gap:.5rem;margin-bottom:2rem;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:.4rem;width:max-content}.path a{padding:.6rem 1.2rem;border-radius:10px;color:var(--mut);text-decoration:none;font-weight:600}.path a.cur{background:var(--acc);color:#fff}[data-theme=dark] .path a.cur{background:#6e56f0}
+.kv div{display:grid;grid-template-columns:18rem minmax(0,1fr);gap:1.5rem;padding:.85rem 0;border-bottom:1px solid var(--line)}.kv dt{font-weight:600}.kv dd{color:var(--mut)}.after{margin-top:2.2rem}
+.feat{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:1rem}.feat li{grid-column:span 2;background:var(--card);border-radius:16px;padding:1.4rem}.feat li:nth-child(-n+2){grid-column:span 3}.feat p{color:var(--mut)}
+.docs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2rem}.docs li{padding:.3rem 0}.risk{border:1px solid #b9853a;border-radius:16px;padding:1.5rem 1.6rem}.risk p{color:var(--fg)}kbd{font:600 .9em "Red Hat Mono",monospace}
+@media(max-width:900px){.scale{--s:min(66vw,20rem);margin-bottom:2.5rem}.hero .btn+a{display:block;width:max-content;padding:.9rem 0;margin-bottom:1.2rem}.code .copy{position:static;display:block;margin:0 .6rem .6rem auto;min-height:40px}.code pre{padding-bottom:.5rem}.hero .hint{white-space:normal;left:0;right:auto;width:100%}.bar i{width:calc(var(--w)*.68)}.hero{padding-top:2rem}.docs,.hero,#see,.g2,.mrow,.kv div{grid-template-columns:minmax(0,1fr);gap:1rem}.feat{display:block}.feat li{margin-bottom:1rem}main{padding:0 1.2rem 4rem}.top nav a{display:none}.kv div{gap:.2rem}.hero{min-height:0}}
+.kv.cmd div{grid-template-columns:27rem minmax(0,1fr)}@media(max-width:900px){.kv.cmd div{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body class="nav-open">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><button type="button" class="navtoggle" aria-controls="side" aria-expanded="true" aria-label="Contents"><svg width="18" height="14" viewBox="0 0 18 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M0 1h18M0 7h18M0 13h18"/></svg></button><b><svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="3" width="26" height="26" rx="8" fill="#6e56f0"/><path d="M10 11l5 5-5 5M17 22h6" fill="none" stroke="#fff" stroke-width="3"/></svg>omp-lite</b><nav aria-label="Site"><a href="guide.html">Documentation</a><a href="https://github.com/LeanFoundry/omp-lite">Source</a><button type="button" id="theme">Light theme</button></nav></header>
+<div class="shell"><aside id="side" aria-label="Contents"><ul><li><a href="#see">See it work</a></li><li><a href="#size">Speed and memory</a></li><li><a href="#install">Install</a></li><li><a href="#fresh">Start fresh</a></li><li><a href="#omp">Coming from omp</a></li><li><a href="#does">What it does</a></li><li><a href="#programs">Use it from programs</a></li><li><a href="#risk">Before you run it</a></li><li><a href="#missing">What is missing</a></li><li><a href="#docs">Documentation</a></li><li><a href="#source">Source and license</a></li></ul></aside><main id="main">
+<div class="hero"><div><h1>A coding agent cut down to one small binary</h1><p>omp-lite edits your code from the terminal, with your own model keys.</p><a class="btn" href="#install">Install omp-lite</a><a href="guide.html">Read the documentation</a></div>
+<div class="scale"><div class="big"><b>322.6 MB</b><span>omp 19.4.11</span></div><button type="button" class="piece" aria-pressed="false" aria-label="omp-lite, 20.6 MB. Fit it into omp"><b>20.6 MB</b><span>omp-lite</span></button><p class="hint">Areas are to scale. Press the small piece to fit it back.</p></div></div>
+<section id="see"><div><h2>It finds the bug, fixes it and runs the test</h2><p class="cap">A sample project. The model’s replies are scripted; the test runs, the read and the edit are real.</p></div><div class="win"><pre class="tui" role="img" aria-label="omp-lite in a terminal. The request is: the Fahrenheit test fails, find out why and fix it. It runs go test, sees 203 instead of 212, reads main.go, changes 23 to 32 and runs the test again, which passes."><span class="t-2">omp-lite · acme/chat-large · /help for commands</span>
+<span class="t-b t-1">&gt; </span>The Fahrenheit test fails. Find out why and fix it.
+I&#x27;ll run the test first, then read the conversion.
+<span class="t-r">╭─ </span><span class="t-c">bash</span><span class="t-r"> ───────────────────────────────────────────────────────────────────────────────────╮</span>
+<span class="t-r">│ </span><span class="t-g">go</span> test ./...                                                                           <span class="t-r"> │</span>
+<span class="t-r">├─ </span>Output<span class="t-r"> ─────────────────────────────────────────────────────────────────────────────────┤</span>
+<span class="t-r">│ --- FAIL: TestFahrenheit (0.00s)</span>                                                        <span class="t-r"> │</span>
+<span class="t-r">│     main_test.go:7: fahrenheit(100) = 203, want 212</span>                                     <span class="t-r"> │</span>
+<span class="t-r">│ FAIL</span>                                                                                    <span class="t-r"> │</span>
+<span class="t-r">│ FAIL    weather-cli    0.002s</span>                                                           <span class="t-r"> │</span>
+<span class="t-r">│ FAIL</span>                                                                                    <span class="t-r"> │</span>
+<span class="t-r">╰─ exit 1 · 4.15s ─────────────────────────────────────────────────────────────────────────╯</span>
+<span class="t-2">╭─ </span><span class="t-c">read</span> main.go<span class="t-2"> ───────────────────────────────────────────────────────────────────────────╮</span>
+<span class="t-2">╰─ 8 lines · ctrl+o expand ────────────────────────────────────────────────────────────────╯</span>
+The offset is 23, but water freezes at 32 °F.
+<span class="t-2">╭─ </span><span class="t-c">edit</span> main.go <span class="t-g">+1</span> <span class="t-r">-1</span><span class="t-2"> ─────────────────────────────────────────────────────────────────────╮</span>
+<span class="t-2">│ 3</span>   import &quot;fmt&quot;                                                                        <span class="t-2"> │</span>
+<span class="t-2">│ 4</span>                                                                                       <span class="t-2"> │</span>
+<span class="t-2">│ 5</span>   // fahrenheit converts a temperature in °C.                                         <span class="t-2"> │</span>
+<span class="t-2">│ </span><span class="t-r t-del">6</span><span class="t-del"> - c*9/5 + </span><span class="t-del2">23</span><span class="t-del">                                                                          </span><span class="t-2"> │</span>
+<span class="t-2">│ </span><span class="t-g t-add">6</span><span class="t-add"> + c*9/5 + </span><span class="t-add2">32</span><span class="t-add">                                                                          </span><span class="t-2"> │</span>
+<span class="t-2">│ 7</span>                                                                                       <span class="t-2"> │</span>
+<span class="t-2">│ 8</span>   func main() { fmt.Println(fahrenheit(20)) }                                         <span class="t-2"> │</span>
+<span class="t-2">╰──────────────────────────────────────────────────────────────────────────────────────────╯</span>
+<span class="t-2">╭─ </span><span class="t-c">bash</span><span class="t-2"> ───────────────────────────────────────────────────────────────────────────────────╮</span>
+<span class="t-2">│ </span><span class="t-g">go</span> test ./...                                                                           <span class="t-2"> │</span>
+<span class="t-2">├─ </span>Output<span class="t-2"> ─────────────────────────────────────────────────────────────────────────────────┤</span>
+<span class="t-2">│ </span>ok      weather-cli    0.002s                                                           <span class="t-2"> │</span>
+<span class="t-2">╰─ 183ms ──────────────────────────────────────────────────────────────────────────────────╯</span>
+Fixed. <span class="t-g">fahrenheit</span> added 23 instead of 32, so 100 °C came out as 203 °F. The test passes now.
+
+<span class="t-b t-1">&gt; </span><span class="t-7"> </span>                                                                                      <span class="t-2">1:1</span>
+<span class="t-m">~/weather-cli</span> | <span class="t-m">main</span> | <span class="t-b">chat-large</span> | <span class="t-y"><i class="w">▤</i> </span><span class="t-g">3%</span> | <span class="t-2"><i class="w">Σ</i></span><span class="t-g">0</span><span class="t-2">·</span><span class="t-y">19.8k</span><span class="t-2">·</span><span class="t-c">270</span> | <span class="t-y">57t/s</span> | <span class="t-g">$0.00</span> | <span class="t-c"><i class="w">⏱</i> 6s</span> <span class="t-c"><i class="w">⇄</i> 0s</span> <span class="t-2"><i class="w">■</i>4s</span> |...</pre></div></section>
+<section id="size"><h2>Starts sooner in less memory</h2><div class="mrow"><h3>Time for <code>--version</code></h3><div><div class="bar u"><i style="--w:26.4%"></i>3.8 ms omp-lite</div><div class="bar"><i style="--w:80%"></i>11.5 ms omp</div></div></div><div class="mrow"><h3>Peak memory for <code>--version</code></h3><div><div class="bar u"><i style="--w:24.7%"></i>13.3 MB omp-lite</div><div class="bar"><i style="--w:80%"></i>43.0 MB omp</div></div></div><p class="cap">omp-lite 0.1.0 and omp 19.4.11 on linux/amd64, 2026-12-22. Times are the median of 15 runs.</p></section>
+<section id="install"><h2>Install on Linux</h2><div class="g2"><div><h3>Download</h3><p>An 8.1 MB archive from the <a href="https://github.com/LeanFoundry/omp-lite/releases/latest">latest release</a>, with the binary and a model list.</p><figure class="code"><pre tabindex="0"><code>tar -xzf omp-lite_0.1.0_linux_amd64.tar.gz
+cd omp-lite_0.1.0_linux_amd64
+install -Dm755 omp-lite ~/.local/bin/omp-lite
+install -Dm644 models.json ~/.omp/agent/lite/models.json</code></pre><button type="button" class="copy">Copy</button></figure></div><div><h3>Build</h3><p>Go 1.27 or newer. The source has no model list.</p><figure class="code"><pre tabindex="0"><code>git clone https://github.com/LeanFoundry/omp-lite
+cd omp-lite
+./scripts/build-native.sh</code></pre><button type="button" class="copy">Copy</button></figure></div></div></section>
+<section id="fresh"><h2>Start fresh</h2><div class="path"><a href="#fresh" class=cur>New to both</a><a href="#omp">Already on omp</a></div><div class="g2"><div><div style="margin-bottom:2rem"><h3>Give it a key</h3><p>Catalog providers need only their environment variable. <code>models</code> then lists what the key can run.</p><figure class="code"><pre tabindex="0"><code>export ANTHROPIC_API_KEY=...
+omp-lite models</code></pre><button type="button" class="copy">Copy</button></figure></div><div style="margin-bottom:2rem"><h3>Choose the default model</h3><p>The selector is the provider name, a slash and the model id.</p><figure class="code"><figcaption>~/.omp/agent/config.yml</figcaption><pre tabindex="0"><code>modelRoles:
+  default: acme/chat-large</code></pre><button type="button" class="copy">Copy</button></figure></div><div style="margin-bottom:2rem"><h3>Check and start</h3><p><code>-doctor</code> reads the setup and ends with <code>result: usable</code>.</p><figure class="code"><pre tabindex="0"><code>export ACME_API_KEY=...
+omp-lite -doctor
+omp-lite</code></pre><button type="button" class="copy">Copy</button></figure></div></div><div><h3>Or add your own provider</h3><p>Any endpoint that speaks Chat Completions, Anthropic Messages (<code>anthropic-messages</code>) or OpenAI Responses (<code>openai-responses</code>). <code>apiKey</code> takes a variable name, a literal key or a <code>'!command'</code>.</p><figure class="code"><figcaption>~/.omp/agent/models.yml</figcaption><pre tabindex="0"><code>providers:
+  acme:
+    baseUrl: https://llm.example.com/v1
+    api: openai-completions
+    apiKey: ACME_API_KEY
+    models:
+      - id: chat-large
+        contextWindow: 200000
+        maxTokens: 16384
+  local:
+    baseUrl: http://127.0.0.1:8080/v1
+    api: openai-completions
+    auth: none
+    models:
+      - id: my-model</code></pre><button type="button" class="copy">Copy</button></figure><p style="margin-top:1rem"><a href="guide.html#models-yml">More about models.yml</a></p></div></div></section>
+<section id="omp"><h2>Coming from omp</h2><div class="path"><a href="#fresh">New to both</a><a href="#omp" class=cur>Already on omp</a></div><p style="margin-bottom:1rem">Install omp-lite beside omp and start it in the same project. There is nothing to convert.</p><dl class="kv"><div><dt>config.yml, models.yml</dt><dd>Read as they are</dd></div><div><dt>Stored API keys and logins</dt><dd>Shared. An OAuth login works until its token expires; run omp to refresh it</dd></div><div><dt>Prompt history</dt><dd>Shared in both directions</dd></div><div><dt>Skills, rules, AGENTS.md, mcp.json</dt><dd>Read as they are</dd></div><div><dt>TypeScript extensions</dt><dd>Skipped. <code>omp-lite -extensions</code> lists them and any native replacement</dd></div><div><dt>Sessions and memories</dt><dd>Kept apart, in <code>~/.omp/agent/lite/</code>, which omp ignores</dd></div></dl><div class="g2 after"><div><h3>Different settings for omp-lite</h3><p>Settings for omp-lite only go in <code>lite/</code>. They load after the shared files, and omp never sees them.</p><figure class="code"><figcaption>~/.omp/agent/lite/config.yml</figcaption><pre tabindex="0"><code>modelRoles:
+  default: acme/chat-large
+tools:
+  approvalMode: write</code></pre><button type="button" class="copy">Copy</button></figure></div><div><h3>Keys and going back</h3><p><code>/login</code> in omp-lite saves an API key and deletes the other API keys omp stored for that provider. OAuth logins stay.</p><p>To go back, run <code>omp</code>. To remove omp-lite, delete its binary and <code>~/.omp/agent/lite/</code>.</p></div></div></section>
+<section id="does"><h2>What it does</h2><ul class="feat"><li><h3>Edit and run</h3><p>Reads, searches and edits files, runs shell commands and Lua scripts, and fetches web pages.</p></li><li><h3>Drive Chrome</h3><p>Opens and operates pages in your own Chrome through its debugging port.</p></li><li><h3>Split the work</h3><p>Starts subagents, each in its own git worktree if you want.</p></li><li><h3>Pick any model</h3><p>Switches model in a session with <kbd>Alt</kbd>+<kbd>P</kbd>. Retries, then falls back to the models you name.</p></li><li><h3>Search, draw, rank</h3><p>Web search, image generation, reranking and embeddings, once you <a href="guide.html#tool-setup">name a provider that serves them</a>.</p></li><li><h3>Remember</h3><p>Keeps facts in a local SQLite file when you turn it on.</p></li><li><h3>Resume</h3><p>Every session is a file you can reopen with <code>-resume</code>.</p></li><li><h3>Add tools</h3><p>Connects MCP servers over stdio or HTTP, and any program that speaks JSON lines.</p></li></ul></section>
+<section id="programs"><h2>Use it from programs</h2><dl class="kv cmd"><div><dt><code>omp-lite -p "…"</code></dt><dd>One prompt, one answer on stdout</dd></div><div><dt><code>omp-lite --mode json</code></dt><dd>One event per line, for scripts</dd></div><div><dt><code>omp-lite --output-schema s.json -p "…"</code></dt><dd>An answer that matches your JSON Schema, or a non-zero exit</dd></div><div><dt><code>omp-lite --mode rpc</code></dt><dd>The protocol omp’s own clients speak</dd></div><div><dt><code>omp-lite --mode acp</code></dt><dd>For editors that speak the Agent Client Protocol, such as Zed</dd></div></dl></section>
+<section id="risk"><h2>Before you run it</h2><div class="g2"><div class="risk"><p>It runs commands and edits files without asking, as omp does. To be asked first:</p><figure class="code"><figcaption>~/.omp/agent/config.yml</figcaption><pre tabindex="0"><code>tools:
+  approvalMode: write</code></pre><button type="button" class="copy">Copy</button></figure></div><div><h3>Secrets</h3><p>Keys and tokens it recognizes are replaced with placeholders before a request leaves your machine. Add your own patterns in <code>secrets.yml</code>.</p></div></div></section>
+<section id="missing"><h2>What is missing</h2><dl class="kv"><div><dt>Platforms</dt><dd>Linux on amd64 and arm64. Only amd64 is tested.</dd></div><div><dt>Sign-in</dt><dd>API keys only. OAuth logins come from omp.</dd></div><div><dt>Extensions</dt><dd>TypeScript extensions do not run.</dd></div><div><dt>Language servers</dt><dd>There is no LSP client.</dd></div><div><dt>Themes</dt><dd>Colors follow the terminal; omp themes have no effect.</dd></div></dl></section>
+<section id="docs"><h2>Documentation</h2><div class="docs"><div><h3>Set up</h3><ul><li><a href="guide.html#fresh">Start fresh</a></li><li><a href="guide.html#own-provider">Write models.yml for your provider</a></li><li><a href="guide.html#from-omp">Coming from omp</a></li><li><a href="guide.html#tool-setup">Search, images, rerank and embeddings</a></li><li><a href="guide.html#build">Build and install</a></li></ul></div><div><h3>Configure</h3><ul><li><a href="guide.html#models-yml">models.yml</a></li><li><a href="guide.html#config-yml">config.yml</a></li><li><a href="guide.html#credentials">Models and credentials</a></li><li><a href="guide.html#secrets">Secrets</a></li><li><a href="guide.html#files">Where files live</a></li></ul></div><div><h3>Use</h3><ul><li><a href="guide.html#start">Sessions and keys</a></li><li><a href="guide.html#flags">Command-line flags</a></li><li><a href="guide.html#tools">Built-in tools</a></li><li><a href="guide.html#context">Skills, rules and AGENTS.md</a></li></ul></div><div><h3>Connect and fix</h3><ul><li><a href="guide.html#extensions">Extensions</a></li><li><a href="guide.html#mcp">MCP servers</a></li><li><a href="guide.html#rpc">RPC mode</a></li><li><a href="guide.html#acp">ACP mode for editors</a></li><li><a href="guide.html#troubles">Troubleshooting</a></li></ul></div></div></section>
+<section id="source"><h2>Source and license</h2><p style="margin-bottom:1.5rem">Apache-2.0. omp-lite is an independent Go port of <a href="https://github.com/can1357/oh-my-pi">oh-my-pi</a>, whose parts stay under the MIT License.</p><a class="btn" href="https://github.com/LeanFoundry/omp-lite/releases/latest">Download omp-lite</a><a href="https://github.com/LeanFoundry/omp-lite">View the source</a></section>
+</main></div>
+<script>(()=>{const b=document.body,t=document.querySelector('.navtoggle'),w=matchMedia('(min-width:1100px)');
+const set=o=>{b.classList.toggle('nav-open',o);t.setAttribute('aria-expanded',o)};set(w.matches);w.addEventListener('change',e=>set(e.matches));
+t.addEventListener('click',()=>set(!b.classList.contains('nav-open')));
+document.querySelectorAll('#side a').forEach(a=>a.addEventListener('click',()=>{if(!w.matches)set(false)}));
+document.querySelectorAll('.copy').forEach(c=>c.addEventListener('click',async()=>{const s=c.parentElement.querySelector('code').innerText;try{await navigator.clipboard.writeText(s);c.textContent='Copied'}catch{const r=document.createRange();r.selectNodeContents(c.parentElement.querySelector('code'));const g=getSelection();g.removeAllRanges();g.addRange(r);c.textContent='Selected'}setTimeout(()=>c.textContent='Copy',1600)}));
+const L=[...document.querySelectorAll('#side a[href^="#"]')],io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)L.forEach(a=>a.classList.toggle('on',a.hash==='#'+e.target.id))}),{rootMargin:'-20% 0px -70%'});
+document.querySelectorAll('section[id]').forEach(s=>io.observe(s))})();const R=document.documentElement,B=document.getElementById('theme'),N=()=>B.textContent=R.dataset.theme==='light'?'Dark theme':'Light theme';N();B.onclick=()=>{R.dataset.theme=R.dataset.theme==='light'?'dark':'light';N();try{localStorage.theme=R.dataset.theme}catch{}};const p=document.querySelector('.piece');p.onclick=()=>p.setAttribute('aria-pressed',p.getAttribute('aria-pressed')!=='true');</script>
+</body>
+</html>
